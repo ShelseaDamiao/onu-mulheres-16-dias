@@ -1,7 +1,8 @@
 // Estrutura fixa da página. O conteúdo dinâmico é preenchido por app/ui.js.
 export const MARKUP = `
 <header class="band"><div class="wrap">
-  <h1>16 Dias de Activismo · Planificação e Reporte</h1>
+  <div class="brand"><img id="logo" src="/logo-onu-mulheres.png" alt="ONU Mulheres — Para todas as mulheres e raparigas"><span class="camp">16 Dias de Activismo 2026</span></div>
+  <h1>Planificação e Reporte</h1>
   <p class="sub">Planifique cada actividade, relate o que aconteceu e carregue as evidências. 25 de Novembro a 10 de Dezembro de 2026 · ONU Mulheres Moçambique.</p>
   <div class="tabs" role="tablist">
     <button role="tab" id="tab-mine" aria-selected="true">As minhas actividades</button>
@@ -73,6 +74,8 @@ export const MARKUP = `
     <div class="row" style="margin-bottom:16px">
       <div><h2 id="me-name"></h2><div id="me-meta" style="color:var(--mute)"></div></div>
       <span class="sp"></span>
+      <button class="btn sm pdf" id="me-pdf-plan" title="Descarregar em PDF a lista das actividades planificadas">Actividades</button>
+      <button class="btn sm pdf" id="me-pdf-rep" title="Descarregar em PDF o relatório das actividades realizadas">Relatório</button>
       <button class="btn sm" id="b-prof">Editar registo</button>
       <button class="btn pri" id="b-new">+ Nova actividade</button>
     </div>
@@ -92,6 +95,8 @@ export const MARKUP = `
       <button class="btn sm" id="b-ref">Actualizar</button>
       <a class="btn sm" href="/api/admin/csv?t=acts" style="text-decoration:none">Descarregar CSV (actividades)</a>
       <a class="btn sm" href="/api/admin/csv?t=ppl" style="text-decoration:none">Descarregar CSV (participantes)</a>
+      <button class="btn sm pdf" id="a-pdf-plan" title="PDF das actividades, segundo os filtros abaixo">Actividades</button>
+      <button class="btn sm pdf" id="a-pdf-rep" title="PDF do relatório das actividades realizadas, segundo os filtros abaixo">Relatório</button>
     </div>
     <div class="g4" style="margin-bottom:10px">
       <div><label for="fl-g">Grupo</label><select id="fl-g"></select></div>

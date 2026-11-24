@@ -327,6 +327,133 @@ async function koboLoad() {
   } catch (e) { msg.textContent = e.message; }
 }
 
+/* ---------- logótipo e PDF ---------- */
+// O ficheiro do logótipo tem margens brancas grandes: recorta-as no navegador.
+let logoP = null;
+function logoData() {
+  if (!logoP) logoP = new Promise(res => {
+    const im = new Image();
+    im.onload = () => {
+      try {
+        const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+        const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+        const d = x.getImageData(0, 0, c.width, c.height).data;
+        let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+        for (let y = 0; y < c.height; y++) for (let i = 0; i < c.width; i++) {
+          const k = (y * c.width + i) * 4;
+          if (d[k + 3] > 20 && (d[k] < 235 || d[k + 1] < 235 || d[k + 2] < 235)) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        }
+        if (x1 < 0) return res(null);
+        const w = x1 - x0 + 1, h = y1 - y0 + 1, o = document.createElement('canvas'); o.width = w; o.height = h;
+        const ox = o.getContext('2d'); ox.fillStyle = '#fff'; ox.fillRect(0, 0, w, h); ox.drawImage(c, x0, y0, w, h, 0, 0, w, h);
+        res({ url: o.toDataURL('image/png'), w, h });
+      } catch { res(null); }
+    };
+    im.onerror = () => res(null);
+    im.src = '/logo-onu-mulheres.png';
+  });
+  return logoP;
+}
+
+const PDF_AZUL = [10, 116, 185], PDF_LARANJA = [247, 161, 94], PDF_TINTA = [27, 42, 56], PDF_CINZA = [91, 107, 121];
+const nomeFicheiro = s => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '').toLowerCase();
+const hoje = () => new Date().toLocaleDateString('pt-PT', { day: '2-digit', month: 'long', year: 'numeric' });
+const txt = v => String(v ?? '').replace(/\s+/g, ' ').trim();
+
+function resultados(g, a) {
+  const r = a.r || {};
+  if (g === 'A') return `Mulheres ${fmt(r.m)} · Homens ${fmt(r.h)} · Raparigas ${fmt(r.rp)} · Rapazes ${fmt(r.ro)}\nTotal ${fmt(reach('A', a))} · Casos encaminhados ${fmt(r.enc)} · Materiais ${fmt(r.mat)}`;
+  if (g === 'B') return `Órgão: ${txt(r.meio) || '—'} · Emissão: ${txt(r.emi) || '—'}\nAudiência ${fmt(r.aud)} · Convidados ${fmt(r.conv)}`;
+  return `Visualizações ${fmt(r.views)} · Alcance ${fmt(r.alc)}\nInteracções ${fmt(r.int)} · Partilhas ${fmt(r.part)}`;
+}
+function evidTexto(a) {
+  const n = {}; for (const e of a.ev || []) n[e.k] = (n[e.k] || 0) + 1;
+  const l = Object.entries(n).map(([k, c]) => `${c} ${(EVK[k] || k).toLowerCase()}`);
+  return l.length ? l.join('\n') : 'Sem ficheiros';
+}
+
+// itens: [{ p: perfil, a: actividade }]; tipo: 'plan' (actividades) ou 'rep' (relatório)
+async function gerarPDF(tipo, itens, ambito) {
+  toast('A preparar o PDF…');
+  try {
+    const [{ jsPDF }, { default: autoTable }, logo] = await Promise.all([import('jspdf'), import('jspdf-autotable'), logoData()]);
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 12;
+    const titulo = tipo === 'plan' ? 'Planificação das actividades' : 'Relatório das actividades realizadas';
+    const lista = [...itens].sort((x, y) => ((x.a.data || '9') + (x.a.ini || '')).localeCompare((y.a.data || '9') + (y.a.ini || '')));
+    const usar = tipo === 'rep' ? lista.filter(x => x.a.estado === 'Realizada') : lista;
+    const varios = new Set(usar.map(x => x.p.id)).size > 1 || role === 'admin';
+    const cab = () => {
+      doc.setFillColor(...PDF_LARANJA); doc.rect(0, 0, W, 2.2, 'F');
+      let x = M;
+      if (logo) { const h = 13, w = h * logo.w / logo.h; doc.addImage(logo.url, 'PNG', M, 6, w, h); x = M + w + 6; }
+      doc.setTextColor(...PDF_AZUL); doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.text(titulo, W - M, 11, { align: 'right' });
+      doc.setTextColor(...PDF_CINZA); doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+      doc.text('16 Dias de Activismo contra a VBG · 25 Nov – 10 Dez 2026 · Moçambique', W - M, 16.5, { align: 'right' });
+      doc.setDrawColor(219, 229, 237); doc.setLineWidth(0.3); doc.line(M, 22, W - M, 22);
+    };
+    cab();
+    doc.setTextColor(...PDF_TINTA); doc.setFontSize(10); doc.setFont('helvetica', 'normal');
+    doc.text(ambito, M, 28);
+    // resumo
+    const done = usar.filter(x => x.a.estado === 'Realizada');
+    const soma = g => done.filter(x => x.p.grupo === g).reduce((s, x) => s + reach(g, x.a), 0);
+    const resumo = tipo === 'plan'
+      ? [['Actividades', fmt(usar.length)], ['Realizadas', fmt(done.length)], ['Planificadas', fmt(usar.filter(x => x.a.estado === 'Planificada').length)], ['Adiadas / canceladas', fmt(usar.filter(x => ['Adiada', 'Cancelada'].includes(x.a.estado)).length)]]
+      : [['Actividades realizadas', fmt(done.length)], ['Pessoas alcançadas (presencial)', fmt(soma('A'))], ['Audiência rádio / TV', fmt(soma('B'))], ['Visualizações digitais', fmt(soma('C'))], ['Casos encaminhados', fmt(done.reduce((s, x) => s + num(x.a.r?.enc), 0))], ['Com evidências completas', fmt(done.filter(x => complete(x.p.grupo, x.a)).length)]];
+    const bw = (W - 2 * M - (resumo.length - 1) * 3) / resumo.length;
+    resumo.forEach(([l, v], i) => {
+      const x = M + i * (bw + 3);
+      doc.setFillColor(244, 248, 251); doc.setDrawColor(219, 229, 237); doc.roundedRect(x, 32, bw, 15, 1.5, 1.5, 'FD');
+      doc.setFillColor(...PDF_AZUL); doc.rect(x, 32, bw, 0.9, 'F');
+      doc.setTextColor(...PDF_AZUL); doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(String(v), x + 3, 40);
+      doc.setTextColor(...PDF_CINZA); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.text(l, x + 3, 44.5);
+    });
+    let head, body, colStyles;
+    if (tipo === 'plan') {
+      head = [['Data', 'Horário', ...(varios ? ['Participante'] : []), 'Actividade', 'Local', 'Público-alvo', 'Esperado', 'Situação']];
+      body = usar.map(({ p, a }) => [a.data ? dlabel(a.data) : 'Sem data', `${a.ini || '--:--'}–${a.fim || '--:--'}`, ...(varios ? [`${txt(p.nome)}\n${G[p.grupo]?.n || ''}`] : []),
+        `${txt(a.titulo) || txt(a.tipo)}\n${txt(a.tipo)}`, [txt(a.local), [a.dist, a.prov].filter(Boolean).join(', ')].filter(Boolean).join('\n'), txt(a.publico), a.esperado ? fmt(a.esperado) : '—', situ(p.grupo, a)[0]]);
+      colStyles = varios ? { 0: { cellWidth: 30 }, 1: { cellWidth: 20 }, 2: { cellWidth: 42 }, 6: { cellWidth: 18, halign: 'right' }, 7: { cellWidth: 30 } } : { 0: { cellWidth: 34 }, 1: { cellWidth: 22 }, 5: { cellWidth: 20, halign: 'right' }, 6: { cellWidth: 34 } };
+    } else {
+      head = [['Data e local', ...(varios ? ['Participante'] : []), 'Actividade', 'Resultados', 'O que foi feito · questões · lições', 'Evidências', 'Validação']];
+      body = usar.map(({ p, a }) => {
+        const r = a.r || {}, v = a.val || {};
+        const rel = [txt(r.desc) || 'Sem relato.', r.qst ? 'Questões do público: ' + txt(r.qst) : '', r.lic ? 'Lições: ' + txt(r.lic) : '', links(a).length ? 'Links: ' + links(a).join(' ') : ''].filter(Boolean).join('\n\n');
+        return [`${a.data ? dlabel(a.data) : 'Sem data'}\n${a.ini || ''}–${a.fim || ''}\n${[txt(a.local), a.dist, a.prov].filter(Boolean).join(', ')}`, ...(varios ? [`${txt(p.nome)}\n${G[p.grupo]?.n || ''}`] : []),
+          `${txt(a.titulo) || txt(a.tipo)}\n${txt(a.tipo)}`, resultados(p.grupo, a), rel, evidTexto(a), `${v.estado || 'Por validar'}${v.nota ? '\n' + txt(v.nota) : ''}`];
+      });
+      colStyles = varios ? { 0: { cellWidth: 34 }, 1: { cellWidth: 32 }, 2: { cellWidth: 34 }, 3: { cellWidth: 44 }, 5: { cellWidth: 28 }, 6: { cellWidth: 26 } } : { 0: { cellWidth: 38 }, 1: { cellWidth: 38 }, 2: { cellWidth: 50 }, 4: { cellWidth: 30 }, 5: { cellWidth: 28 } };
+    }
+    if (!body.length) body = [[{ content: tipo === 'plan' ? 'Não há actividades para mostrar.' : 'Ainda não há actividades realizadas para relatar.', colSpan: head[0].length, styles: { halign: 'center', textColor: PDF_CINZA } }]];
+    autoTable(doc, {
+      head, body, startY: 52, margin: { top: 27, left: M, right: M, bottom: 14 }, columnStyles: colStyles,
+      styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.8, textColor: PDF_TINTA, lineColor: [219, 229, 237], lineWidth: 0.2, valign: 'top', overflow: 'linebreak' },
+      headStyles: { fillColor: PDF_AZUL, textColor: 255, fontStyle: 'bold', fontSize: 8.5 },
+      alternateRowStyles: { fillColor: [247, 250, 252] },
+      didDrawPage: d => { if (d.pageNumber > 1) cab(); },
+    });
+    const n = doc.getNumberOfPages();
+    for (let i = 1; i <= n; i++) {
+      doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(...PDF_CINZA); doc.setFont('helvetica', 'normal');
+      doc.text(`ONU Mulheres Moçambique · Gerado em ${hoje()}`, M, H - 7);
+      doc.text(`Página ${i} de ${n}`, W - M, H - 7, { align: 'right' });
+    }
+    doc.save(`16dias_${tipo === 'plan' ? 'actividades' : 'relatorio'}_${nomeFicheiro(ambito).slice(0, 40)}_${today()}.pdf`);
+    toast('PDF descarregado.');
+  } catch (e) { console.error(e); toast('Não foi possível criar o PDF. Tente novamente.', true); }
+}
+function pdfMeu(tipo) {
+  const p = mine.profile;
+  gerarPDF(tipo, (mine.acts || []).map(a => ({ p, a })), `${p.nome} · ${[G[p.grupo]?.n, p.org, p.prov].filter(Boolean).join(' · ')}`);
+}
+function pdfPainel(tipo) {
+  const fg = $('#fl-g').value, fp = $('#fl-p').value, fs = $('#fl-s').value, fq = $('#fl-q').value.trim().toLowerCase();
+  const F = rows().filter(x => (!fg || x.g === fg) && (!fp || x.a.prov === fp) && (!fs || situ(x.g, x.a)[0] === fs) && (!fq || [x.p.profile.nome, x.a.local, x.a.tipo, x.a.titulo, x.a.dist].join(' ').toLowerCase().includes(fq)));
+  const filtros = [fg && G[fg]?.n, fp, fs, fq && `pesquisa “${fq}”`].filter(Boolean);
+  gerarPDF(tipo, F.map(x => ({ p: x.p.profile, a: x.a })), 'Todas as actividades' + (filtros.length ? ' · Filtros: ' + filtros.join(' · ') : ''));
+}
+
 /* ---------- arranque ---------- */
 export function start() {
   if (start.done) return; start.done = true;
@@ -397,6 +524,11 @@ export function start() {
   });
   for (const id of ['#fl-g', '#fl-p', '#fl-s']) $(id).addEventListener('change', renderAdmin);
   $('#fl-q').addEventListener('input', renderAdmin);
+  $('#me-pdf-plan').onclick = () => pdfMeu('plan');
+  $('#me-pdf-rep').onclick = () => pdfMeu('rep');
+  $('#a-pdf-plan').onclick = () => pdfPainel('plan');
+  $('#a-pdf-rep').onclick = () => pdfPainel('rep');
+  logoData().then(l => { const im = $('#logo'); if (l) im.src = l.url; im.classList.add('ok'); });
   $('#k-load').onclick = koboLoad;
   $('#k-f').addEventListener('change', koboLoad);
   $('#b-ref').onclick = async () => { try { await loadAdmin(); renderAdmin(); toast('Dados actualizados.'); } catch (e) { toast(e.message, true); } };

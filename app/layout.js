@@ -4,7 +4,7 @@ export const metadata = {
   title: '16 Dias · Planificação e Reporte | ONU Mulheres Moçambique',
   description: 'Sistema de planificação e reporte das actividades dos 16 Dias de Activismo contra a VBG 2026.',
 };
-export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#F26A21' };
+export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#ffffff' };
 
 export default function RootLayout({ children }) {
   return (
