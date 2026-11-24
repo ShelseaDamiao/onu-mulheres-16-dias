@@ -23,7 +23,7 @@ jobs:
           echo "2440f2471d5844abd0cf2b8c8c2cf7d3cb999c3e786bca3840b4e7c9411f3e95  mudancas.patch" | sha256sum -c -
           git apply --unidiff-zero mudancas.patch
           git rm -q mudancas.patch
-          if [ -f public/Potuguese_color_logo.png ]; then git mv public/Potuguese_color_logo.png public/logo-onu-mulheres.png; fi
+          for f in public/Potuguese*logo.png; do [ -f "$f" ] && git mv "$f" public/logo-onu-mulheres.png; done
           npm install --package-lock-only --no-audit --no-fund
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
