@@ -2,7 +2,7 @@ name: Montar app
 
 on:
   push:
-    paths: ['.github/workflows/montar.yml']
+    paths: ['.github/workflows/montar.yml', 'mudancas.patch']
   workflow_dispatch:
 
 permissions:
@@ -16,22 +16,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Extrair o ZIP, aplicar o patch e enviar
+      - name: Aplicar mudancas.patch e enviar
         run: |
           set -e
-          if [ ! -f sistema-16-dias-vercel.zip ]; then echo "Nada a fazer"; exit 0; fi
-          echo "25a9cc190f9a51c93fd4af0bbb7f2e84ce0689f4c8f76ab85d4bb2f789dae1bd  kobo.patch" | sha256sum -c -
-          unzip -q sistema-16-dias-vercel.zip -d /tmp/z
-          cd /tmp/z/app16
-          git init -q
-          git apply --unidiff-zero "$GITHUB_WORKSPACE/kobo.patch"
-          rm -rf .git
+          if [ ! -f mudancas.patch ]; then echo "Nada a fazer"; exit 0; fi
+          echo "2440f2471d5844abd0cf2b8c8c2cf7d3cb999c3e786bca3840b4e7c9411f3e95  mudancas.patch" | sha256sum -c -
+          git apply --unidiff-zero mudancas.patch
+          git rm -q mudancas.patch
+          if [ -f public/Potuguese_color_logo.png ]; then git mv public/Potuguese_color_logo.png public/logo-onu-mulheres.png; fi
           npm install --package-lock-only --no-audit --no-fund
-          cd "$GITHUB_WORKSPACE"
-          git rm -q sistema-16-dias-vercel.zip kobo.patch
-          cp -a /tmp/z/app16/. .
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "Sistema 16 Dias: app com ligação ao Kobo e evidências privadas"
+          git commit -m "Logótipo ONU Mulheres, estilo ONU claro e PDF das actividades e do relatório"
           git push
