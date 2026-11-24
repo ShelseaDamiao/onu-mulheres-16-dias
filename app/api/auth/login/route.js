@@ -1,15 +1,18 @@
 import bcrypt from 'bcryptjs';
 import { sql, ensure } from '@/lib/db';
 import { setSession } from '@/lib/auth';
-import { ok, fail, normContacto } from '@/lib/util';
+import { ok, fail, normContacto, normTel } from '@/lib/util';
 
 export async function POST(req) {
   const b = await req.json().catch(() => ({}));
-  const contacto = normContacto(b.cont), pin = String(b.pin || '');
+  const contacto = normContacto(b.cont), tel = normTel(b.cont), pin = String(b.pin || '');
   if (!contacto || !pin) return fail('Indique o contacto e o PIN.');
   await ensure();
   const q = sql();
-  const [p] = await q`SELECT id, pin_hash, falhas, bloqueado_ate FROM participants WHERE contacto = ${contacto}`;
+  // Entra com o telefone (em qualquer formato) ou com o e-mail registado.
+  const [p] = contacto.includes('@')
+    ? await q`SELECT id, pin_hash, falhas, bloqueado_ate FROM participants WHERE email = ${contacto} OR contacto = ${contacto} LIMIT 1`
+    : await q`SELECT id, pin_hash, falhas, bloqueado_ate FROM participants WHERE contacto = ${tel} OR contacto = ${contacto} LIMIT 1`;
   if (!p) return fail('Contacto ou PIN incorrecto.', 401);
   if (p.bloqueado_ate && new Date(p.bloqueado_ate) > new Date()) return fail('Demasiadas tentativas. Tente novamente dentro de 15 minutos.', 429);
   if (!(await bcrypt.compare(pin, p.pin_hash))) {

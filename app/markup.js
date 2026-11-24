@@ -1,7 +1,7 @@
 // Estrutura fixa da página. O conteúdo dinâmico é preenchido por app/ui.js.
 export const MARKUP = `
 <header class="band"><div class="wrap">
-  <div class="brand"><img id="logo" src="/logo-onu-mulheres.png" alt="ONU Mulheres — Para todas as mulheres e raparigas"><span class="camp">16 Dias de Activismo 2026</span></div>
+  <div class="brand"><span class="logo"><img id="logo" src="/logo-onu-mulheres.png" alt="ONU Mulheres — Para todas as mulheres e raparigas"></span><span class="camp">16 Dias de Activismo 2026</span></div>
   <h1>Planificação e Reporte</h1>
   <p class="sub">Planifique cada actividade, relate o que aconteceu e carregue as evidências. 25 de Novembro a 10 de Dezembro de 2026 · ONU Mulheres Moçambique.</p>
   <div class="tabs" role="tablist">
@@ -21,7 +21,7 @@ export const MARKUP = `
         <h2>Entrar</h2>
         <p style="color:var(--mute);margin:6px 0 0">Já se registou? Use o seu telefone ou e-mail e o PIN.</p>
         <form id="f-login">
-          <label for="l-cont">Telefone ou e-mail</label><input id="l-cont" autocomplete="username" required>
+          <label for="l-cont">Telefone ou e-mail</label><input id="l-cont" autocomplete="username" placeholder="ex.: 84 123 4567" required>
           <label for="l-pin">PIN</label><input id="l-pin" type="password" inputmode="numeric" autocomplete="current-password" required>
           <div style="margin-top:16px"><button class="btn pri" style="width:100%">Entrar</button></div>
         </form>
@@ -35,7 +35,10 @@ export const MARKUP = `
           <label for="n-grupo">Grupo</label><select id="n-grupo" required></select>
           <div class="g2">
             <div><label for="n-org">Organização / órgão / perfil</label><input id="n-org"></div>
-            <div><label for="n-cont">Telefone ou e-mail</label><input id="n-cont" required autocomplete="username"></div>
+            <div><label for="n-cont">Telefone <small>(usado para entrar)</small></label><input id="n-cont" type="tel" inputmode="tel" required autocomplete="tel" placeholder="ex.: 84 123 4567"></div>
+            <div><label for="n-email">E-mail <small>(se tiver)</small></label><input id="n-email" type="email" autocomplete="email" placeholder="nome@exemplo.com"></div>
+            <div><label for="n-wa">WhatsApp</label><input id="n-wa" type="tel" inputmode="tel" placeholder="ex.: 84 123 4567" required>
+              <label class="chk"><input type="checkbox" id="n-wa-same" checked>É o mesmo número do telefone</label></div>
             <div><label for="n-prov">Província</label><select id="n-prov" required></select></div>
             <div><label for="n-dist">Distrito / cidade</label><input id="n-dist"></div>
             <div><label for="n-pin">Crie um PIN <small>(4 a 8 dígitos)</small></label><input id="n-pin" type="password" inputmode="numeric" autocomplete="new-password" required></div>
@@ -61,7 +64,9 @@ export const MARKUP = `
         <label for="r-grupo">Grupo</label><select id="r-grupo" required></select>
         <div class="g2">
           <div><label for="r-org">Organização / órgão / perfil</label><input id="r-org"></div>
-          <div><label for="r-cont">Telefone ou e-mail <small>(não editável)</small></label><input id="r-cont" disabled></div>
+          <div><label for="r-cont">Telefone <small>(não editável)</small></label><input id="r-cont" disabled></div>
+          <div><label for="r-email">E-mail <small>(se tiver)</small></label><input id="r-email" type="email" autocomplete="email"></div>
+          <div><label for="r-wa">WhatsApp</label><input id="r-wa" type="tel" inputmode="tel" required></div>
           <div><label for="r-prov">Província</label><select id="r-prov" required></select></div>
           <div><label for="r-dist">Distrito / cidade</label><input id="r-dist"></div>
         </div>

@@ -14,17 +14,17 @@ export async function GET(req) {
   if (t === 'ppl') {
     const ppl = await db`SELECT p.*, (SELECT count(*) FROM activities a WHERE a.participant_id = p.id) AS n,
       (SELECT count(*) FROM activities a WHERE a.participant_id = p.id AND a.dados->>'estado' = 'Realizada') AS nr FROM participants p ORDER BY nome`;
-    rows = [['Nome', 'Grupo', 'Organização', 'Contacto', 'Província', 'Distrito', 'Registado em', 'Planificadas', 'Realizadas'],
-      ...ppl.map(p => [p.nome, NOMES[p.grupo], p.org, p.contacto, p.prov, p.dist, new Date(p.criado).toISOString().slice(0, 10), p.n, p.nr])];
+    rows = [['Nome', 'Grupo', 'Organização', 'Telefone', 'E-mail', 'WhatsApp', 'Província', 'Distrito', 'Registado em', 'Planificadas', 'Realizadas'],
+      ...ppl.map(p => [p.nome, NOMES[p.grupo], p.org, p.contacto, p.email, p.whatsapp, p.prov, p.dist, new Date(p.criado).toISOString().slice(0, 10), p.n, p.nr])];
   } else {
-    const acts = await db`SELECT a.*, p.nome, p.grupo, p.org, p.contacto FROM activities a JOIN participants p ON p.id = a.participant_id`;
-    rows = [['Data', 'Início', 'Fim', 'Participante', 'Grupo', 'Organização', 'Contacto', 'Tipo', 'Título', 'Local', 'Distrito', 'Província', 'Público-alvo', 'Esperado', 'Estado',
+    const acts = await db`SELECT a.*, p.nome, p.grupo, p.org, p.contacto, p.email, p.whatsapp FROM activities a JOIN participants p ON p.id = a.participant_id`;
+    rows = [['Data', 'Início', 'Fim', 'Participante', 'Grupo', 'Organização', 'Telefone', 'E-mail', 'WhatsApp', 'Tipo', 'Título', 'Local', 'Distrito', 'Província', 'Público-alvo', 'Esperado', 'Estado',
       'Mulheres', 'Homens', 'Raparigas', 'Rapazes', 'Casos encaminhados', 'Materiais', 'Órgão', 'Emissão', 'Audiência', 'Visualizações', 'Alcance', 'Interacções', 'Partilhas',
       'Relato', 'Questões', 'Lições', 'Links', 'Evidências (links)', 'Validação', 'Comentário']];
     acts.sort((x, y) => ((x.dados.data || '') + (x.dados.ini || '')).localeCompare((y.dados.data || '') + (y.dados.ini || '')));
     for (const x of acts) {
       const a = x.dados, r = a.r || {};
-      rows.push([a.data, a.ini, a.fim, x.nome, NOMES[x.grupo], x.org, x.contacto, a.tipo, a.titulo, a.local, a.dist, a.prov, a.publico, a.esperado, a.estado,
+      rows.push([a.data, a.ini, a.fim, x.nome, NOMES[x.grupo], x.org, x.contacto, x.email, x.whatsapp, a.tipo, a.titulo, a.local, a.dist, a.prov, a.publico, a.esperado, a.estado,
         r.m, r.h, r.rp, r.ro, r.enc, r.mat, r.meio, r.emi, r.aud, r.views, r.alc, r.int, r.part, r.desc, r.qst, r.lic, r.links,
         (a.ev || []).map(e => origin + '/api/file?u=' + encodeURIComponent(e.url)).join(' '), x.validacao, x.nota_val]);
     }

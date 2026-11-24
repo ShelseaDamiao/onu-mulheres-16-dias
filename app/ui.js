@@ -44,6 +44,10 @@ function situ(g, a) {
 }
 const sortActs = l => [...l].sort((x, y) => ((x.data || '9') + (x.ini || '')).localeCompare((y.data || '9') + (y.ini || '')));
 // As evidências estão num armazenamento privado: abrem através do servidor, que verifica a sessão.
+// Contactos: telefone legível, ligação para WhatsApp e para e-mail.
+const telFmt = t => { const d = String(t || '').replace(/\D/g, ''); return /^2588\d{8}$/.test(d) ? '+258 ' + d.slice(3, 5) + ' ' + d.slice(5, 8) + ' ' + d.slice(8) : (t || ''); };
+const waLink = t => { const d = String(t || '').replace(/\D/g, ''); return d.length >= 9 ? `<a class="wa" href="https://wa.me/${esc(d)}" target="_blank" rel="noopener">WhatsApp ${esc(telFmt(d))}</a>` : ''; };
+const contactos = p => [`Tel. ${esc(telFmt(p.cont))}`, p.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : '', waLink(p.wa)].filter(Boolean).join('<br>');
 const safeHref = u => /^https:\/\//.test(u) ? esc('/api/file?u=' + encodeURIComponent(u)) : '#';
 
 async function api(path, { method = 'GET', body } = {}) {
@@ -118,7 +122,7 @@ function regForm() {
   cur = 'reg'; show('v-reg');
   const p = mine.profile;
   $('#r-nome').value = p.nome || ''; $('#r-grupo').innerHTML = opts(Object.keys(G).map(k => [k, G[k].n]), p.grupo);
-  $('#r-org').value = p.org || ''; $('#r-cont').value = p.cont || ''; $('#r-prov').innerHTML = opts(PROV, p.prov); $('#r-dist').value = p.dist || '';
+  $('#r-org').value = p.org || ''; $('#r-cont').value = telFmt(p.cont); $('#r-email').value = p.email || ''; $('#r-wa').value = telFmt(p.wa || p.cont); $('#r-prov').innerHTML = opts(PROV, p.prov); $('#r-dist').value = p.dist || '';
 }
 
 /* ---------- diálogos ---------- */
@@ -274,7 +278,7 @@ function renderAdmin() {
   let hp = `<thead><tr><th>Nome</th><th>Grupo</th><th>Organização / perfil</th><th>Província</th><th>Contacto</th><th class="num">Planif.</th><th class="num">Realiz.</th><th class="num">Complet.</th><th></th></tr></thead><tbody>`;
   for (const p of ppl) {
     const ac = p.acts || [], g = p.profile.grupo, d = ac.filter(a => a.estado === 'Realizada');
-    hp += `<tr><td>${esc(p.profile.nome)}</td><td>${esc(G[g]?.n || '')}</td><td>${esc(p.profile.org)}</td><td>${esc([p.profile.dist, p.profile.prov].filter(Boolean).join(', '))}</td><td>${esc(p.profile.cont)}</td><td class="num">${ac.length}</td><td class="num">${d.length}</td><td class="num">${d.filter(a => complete(g, a)).length}</td><td><button class="btn sm" data-pin="${esc(p.uid)}" data-nome="${esc(p.profile.nome)}">Repor PIN</button></td></tr>`;
+    hp += `<tr><td>${esc(p.profile.nome)}</td><td>${esc(G[g]?.n || '')}</td><td>${esc(p.profile.org)}</td><td>${esc([p.profile.dist, p.profile.prov].filter(Boolean).join(', '))}</td><td>${contactos(p.profile)}</td><td class="num">${ac.length}</td><td class="num">${d.length}</td><td class="num">${d.filter(a => complete(g, a)).length}</td><td><button class="btn sm" data-pin="${esc(p.uid)}" data-nome="${esc(p.profile.nome)}">Repor PIN</button></td></tr>`;
   }
   if (!ppl.length) hp += `<tr><td colspan="9" style="color:var(--mute);padding:24px 8px">Ainda ninguém se registou.</td></tr>`;
   $('#a-ppl').innerHTML = hp + '</tbody>';
@@ -287,7 +291,7 @@ function detail(x) {
   const ln = links(a).map(u => /^https:\/\//.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>` : esc(u)).join('<br>');
   const ev = (a.ev || []).map(e => { const src = safeHref(e.url), img = /^image\//.test(e.type || ''); return `<div class="ev"><a class="th" href="${src}" target="_blank" rel="noopener">${img ? `<img src="${src}" alt="" loading="lazy">` : esc((e.type || '').split('/')[1] || 'ficheiro').toUpperCase()}</a><div class="cap"><span>${esc(EVK[e.k] || e.k)}</span></div></div>`; }).join('');
   return `<div style="display:grid;gap:8px">
-   <div><b>Contacto:</b> ${esc(x.p.profile.cont)} · <b>Público-alvo:</b> ${esc(a.publico)} · <b>Esperado:</b> ${fmt(a.esperado)}${a.parc ? ' · <b>Parceiros:</b> ' + esc(a.parc) : ''}</div>
+   <div><b>Contactos:</b> ${contactos(x.p.profile).replace(/<br>/g, ' · ')} · <b>Público-alvo:</b> ${esc(a.publico)} · <b>Esperado:</b> ${fmt(a.esperado)}${a.parc ? ' · <b>Parceiros:</b> ' + esc(a.parc) : ''}</div>
    <div><b>Resultados:</b> ${rr}</div>
    <div><b>O que foi feito:</b> ${esc(r.desc) || '<i>sem relato</i>'}</div>
    ${r.qst ? `<div><b>Questões do público:</b> ${esc(r.qst)}</div>` : ''}${r.lic ? `<div><b>Lições:</b> ${esc(r.lic)}</div>` : ''}
@@ -355,7 +359,7 @@ function logoData() {
   return logoP;
 }
 
-const PDF_AZUL = [10, 116, 185], PDF_LARANJA = [247, 161, 94], PDF_TINTA = [27, 42, 56], PDF_CINZA = [91, 107, 121];
+const PDF_AZUL = [10, 116, 185], PDF_LARANJA = [247, 161, 94], PDF_LARANJA_T = [243, 149, 73], PDF_TINTA = [27, 42, 56], PDF_CINZA = [91, 107, 121];
 const nomeFicheiro = s => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '').toLowerCase();
 const hoje = () => new Date().toLocaleDateString('pt-PT', { day: '2-digit', month: 'long', year: 'numeric' });
 const txt = v => String(v ?? '').replace(/\s+/g, ' ').trim();
@@ -384,10 +388,10 @@ async function gerarPDF(tipo, itens, ambito) {
     const usar = tipo === 'rep' ? lista.filter(x => x.a.estado === 'Realizada') : lista;
     const varios = new Set(usar.map(x => x.p.id)).size > 1 || role === 'admin';
     const cab = () => {
-      doc.setFillColor(...PDF_LARANJA); doc.rect(0, 0, W, 2.2, 'F');
+      doc.setFillColor(...PDF_LARANJA); doc.rect(0, 0, W, 3, 'F');
       let x = M;
       if (logo) { const h = 13, w = h * logo.w / logo.h; doc.addImage(logo.url, 'PNG', M, 6, w, h); x = M + w + 6; }
-      doc.setTextColor(...PDF_AZUL); doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.text(titulo, W - M, 11, { align: 'right' });
+      doc.setTextColor(...PDF_TINTA); doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.text(titulo, W - M, 11, { align: 'right' });
       doc.setTextColor(...PDF_CINZA); doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
       doc.text('16 Dias de Activismo contra a VBG · 25 Nov – 10 Dez 2026 · Moçambique', W - M, 16.5, { align: 'right' });
       doc.setDrawColor(219, 229, 237); doc.setLineWidth(0.3); doc.line(M, 22, W - M, 22);
@@ -405,8 +409,8 @@ async function gerarPDF(tipo, itens, ambito) {
     resumo.forEach(([l, v], i) => {
       const x = M + i * (bw + 3);
       doc.setFillColor(244, 248, 251); doc.setDrawColor(219, 229, 237); doc.roundedRect(x, 32, bw, 15, 1.5, 1.5, 'FD');
-      doc.setFillColor(...PDF_AZUL); doc.rect(x, 32, bw, 0.9, 'F');
-      doc.setTextColor(...PDF_AZUL); doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(String(v), x + 3, 40);
+      doc.setFillColor(...PDF_LARANJA); doc.rect(x, 32, bw, 0.9, 'F');
+      doc.setTextColor(...PDF_TINTA); doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(String(v), x + 3, 40);
       doc.setTextColor(...PDF_CINZA); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.text(l, x + 3, 44.5);
     });
     let head, body, colStyles;
@@ -429,7 +433,7 @@ async function gerarPDF(tipo, itens, ambito) {
     autoTable(doc, {
       head, body, startY: 52, margin: { top: 27, left: M, right: M, bottom: 14 }, columnStyles: colStyles,
       styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.8, textColor: PDF_TINTA, lineColor: [219, 229, 237], lineWidth: 0.2, valign: 'top', overflow: 'linebreak' },
-      headStyles: { fillColor: PDF_AZUL, textColor: 255, fontStyle: 'bold', fontSize: 8.5 },
+      headStyles: { fillColor: PDF_LARANJA_T, textColor: PDF_TINTA, fontStyle: 'bold', fontSize: 8.5 },
       alternateRowStyles: { fillColor: [247, 250, 252] },
       didDrawPage: d => { if (d.pageNumber > 1) cab(); },
     });
@@ -473,10 +477,12 @@ export function start() {
   $('#f-new').addEventListener('submit', async e => {
     e.preventDefault();
     if ($('#n-pin').value !== $('#n-pin2').value) return toast('Os PINs não coincidem.', true);
-    const b = { nome: $('#n-nome').value, grupo: $('#n-grupo').value, org: $('#n-org').value, cont: $('#n-cont').value, prov: $('#n-prov').value, dist: $('#n-dist').value, pin: $('#n-pin').value, tor: $('#n-tor').checked };
+    const b = { nome: $('#n-nome').value, grupo: $('#n-grupo').value, org: $('#n-org').value, cont: $('#n-cont').value, email: $('#n-email').value, wa: $('#n-wa-same').checked ? $('#n-cont').value : $('#n-wa').value, prov: $('#n-prov').value, dist: $('#n-dist').value, pin: $('#n-pin').value, tor: $('#n-tor').checked };
     try { await api('/api/auth/register', { method: 'POST', body: b }); toast('Registo criado. Guarde o seu PIN.'); await load(); }
     catch (err) { toast(err.message, true); }
   });
+  const waSync = () => { const same = $('#n-wa-same').checked; $('#n-wa').disabled = same; $('#n-wa').required = !same; if (same) $('#n-wa').value = $('#n-cont').value; };
+  $('#n-wa-same').addEventListener('change', waSync); $('#n-cont').addEventListener('input', waSync); waSync();
   $('#b-adm').onclick = () => $('#f-adm').classList.toggle('hide');
   $('#f-adm').addEventListener('submit', async e => {
     e.preventDefault();
@@ -487,8 +493,8 @@ export function start() {
 
   $('#f-reg').addEventListener('submit', async e => {
     e.preventDefault();
-    const p = { nome: $('#r-nome').value.trim(), grupo: $('#r-grupo').value, org: $('#r-org').value.trim(), prov: $('#r-prov').value, dist: $('#r-dist').value.trim() };
-    try { await api('/api/me', { method: 'PUT', body: p }); Object.assign(mine.profile, p); cur = 'mine'; render(); toast('Registo actualizado.'); }
+    const p = { nome: $('#r-nome').value.trim(), grupo: $('#r-grupo').value, org: $('#r-org').value.trim(), prov: $('#r-prov').value, dist: $('#r-dist').value.trim(), email: $('#r-email').value.trim(), wa: $('#r-wa').value.trim() };
+    try { const r = await api('/api/me', { method: 'PUT', body: p }); Object.assign(mine.profile, p, { email: r.email, wa: r.wa }); cur = 'mine'; render(); toast('Registo actualizado.'); }
     catch (err) { toast(err.message, true); }
   });
   $('#r-cancel').onclick = () => { cur = 'mine'; render(); };
