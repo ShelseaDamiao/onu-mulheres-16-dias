@@ -1,0 +1,37 @@
+name: Montar app
+
+on:
+  push:
+    paths: ['.github/workflows/montar.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  montar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Extrair o ZIP, aplicar o patch e enviar
+        run: |
+          set -e
+          if [ ! -f sistema-16-dias-vercel.zip ]; then echo "Nada a fazer"; exit 0; fi
+          echo "777122b8fc2825ad53bcd176d3214f386a982bc8a0f889cf8bddbc0c939ba3f4  kobo.patch" | sha256sum -c -
+          unzip -q sistema-16-dias-vercel.zip -d /tmp/z
+          cd /tmp/z/app16
+          git init -q
+          git apply --unidiff-zero "$GITHUB_WORKSPACE/kobo.patch"
+          rm -rf .git
+          npm install --package-lock-only --no-audit --no-fund
+          cd "$GITHUB_WORKSPACE"
+          git rm -q sistema-16-dias-vercel.zip kobo.patch
+          cp -a /tmp/z/app16/. .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Sistema 16 Dias: app com ligação ao Kobo e evidências privadas"
+          git push
