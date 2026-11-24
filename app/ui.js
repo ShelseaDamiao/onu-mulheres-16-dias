@@ -1,0 +1,405 @@
+import { upload } from '@vercel/blob/client';
+
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const G = {
+  A: { n: 'Activista / Líder comunitário sentinela', types: ['Sessão em mercado', 'Sessão em universidade / escola', 'Sessão em paragem de chapa / terminal', 'Roda de conversa comunitária', 'Sessão em igreja / mesquita', 'Outra sessão comunitária'], req: 'Lista de presença assinada + pelo menos 3 fotografias' },
+  B: { n: 'Jornalista / Comunicador', types: ['Programa de rádio', 'Debate (rádio, TV ou presencial)', 'Vídeo / reportagem', 'Artigo / peça escrita', 'Cobertura de evento', 'Outra actividade de média'], req: 'Link ou ficheiro da peça (áudio/vídeo/PDF) + pelo menos 1 fotografia + audiência estimada' },
+  C: { n: 'Influenciador(a) digital', types: ['Amplificação de Orange Talk', 'Publicação própria (vídeo / reel)', 'Live / transmissão', 'Série de stories / publicações', 'Participação em evento', 'Outra acção digital'], req: 'Link de cada publicação + pelo menos 1 captura de ecrã com métricas' },
+};
+const PROV = ['Cidade de Maputo', 'Maputo Província', 'Gaza', 'Inhambane', 'Sofala', 'Manica', 'Tete', 'Zambézia', 'Nampula', 'Cabo Delgado', 'Niassa', 'Nacional / Online'];
+const EST = ['Planificada', 'Realizada', 'Adiada', 'Cancelada'];
+const EVK = { lista: 'Lista de presença', foto: 'Fotografia', captura: 'Captura de ecrã (métricas)', media: 'Áudio / vídeo / PDF da peça', outro: 'Outro documento' };
+const VAL = ['Por validar', 'Validada', 'Pedido de esclarecimento', 'Não aceite'];
+const SIT = ['Planificada', 'Por reportar', 'Realizada · falta relato/evidências', 'Reportada · completa', 'Adiada', 'Cancelada'];
+const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+
+let role = null, mine = null, all = [], cur = 'mine', open = null;
+
+const opts = (arr, sel, blank) => (blank ? `<option value="">${esc(blank)}</option>` : '') + arr.map(v => { const [k, l] = Array.isArray(v) ? v : [v, v]; return `<option value="${esc(k)}"${k === sel ? ' selected' : ''}>${esc(l)}</option>`; }).join('');
+const num = v => { const n = Number(v); return isFinite(n) && n > 0 ? n : 0; };
+const fmt = n => Number(n || 0).toLocaleString('pt-PT');
+const nid = () => 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+function toast(m, err) { const t = $('#toast'); t.textContent = m; t.className = 'toast on' + (err ? ' err' : ''); clearTimeout(toast.h); toast.h = setTimeout(() => (t.className = 'toast'), 4000); }
+function status(m) { const s = $('#status'); if (!m) { s.classList.add('hide'); return; } s.textContent = m; s.classList.remove('hide'); }
+function dlabel(d) { if (!d) return 'Sem data'; const x = new Date(d + 'T12:00:00'); return isNaN(x) ? d : `${DIAS[x.getDay()]}, ${x.getDate()} ${MESES[x.getMonth()]} ${x.getFullYear()}`; }
+const links = a => String(a.r?.links || '').split(/\s+/).filter(x => /^https?:\/\//.test(x));
+const cnt = (a, k) => (a.ev || []).filter(e => e.k === k).length;
+function reqs(g, a) {
+  if (g === 'A') return [['Lista de presença', cnt(a, 'lista') >= 1], ['3 fotografias (' + cnt(a, 'foto') + ')', cnt(a, 'foto') >= 3], ['Relato preenchido', !!a.r?.desc]];
+  if (g === 'B') return [['Link ou ficheiro da peça', links(a).length + cnt(a, 'media') >= 1], ['1 fotografia', cnt(a, 'foto') >= 1], ['Audiência estimada', num(a.r?.aud) > 0], ['Relato preenchido', !!a.r?.desc]];
+  return [['Link da publicação', links(a).length >= 1], ['Captura de métricas', cnt(a, 'captura') >= 1], ['Relato preenchido', !!a.r?.desc]];
+}
+const complete = (g, a) => reqs(g, a).every(x => x[1]);
+function reach(g, a) { const r = a.r || {}; if (g === 'A') return num(r.m) + num(r.h) + num(r.rp) + num(r.ro); if (g === 'B') return num(r.aud); return num(r.views); }
+const today = () => new Date().toISOString().slice(0, 10);
+function situ(g, a) {
+  const e = a.estado || 'Planificada';
+  if (e === 'Cancelada') return ['Cancelada', 'c-bad'];
+  if (e === 'Adiada') return ['Adiada', 'c-warn'];
+  if (e === 'Realizada') return complete(g, a) ? ['Reportada · completa', 'c-ok'] : ['Realizada · falta relato/evidências', 'c-warn'];
+  if (a.data && a.data < today()) return ['Por reportar', 'c-warn'];
+  return ['Planificada', 'c-plan'];
+}
+const sortActs = l => [...l].sort((x, y) => ((x.data || '9') + (x.ini || '')).localeCompare((y.data || '9') + (y.ini || '')));
+// As evidências estão num armazenamento privado: abrem através do servidor, que verifica a sessão.
+const safeHref = u => /^https:\/\//.test(u) ? esc('/api/file?u=' + encodeURIComponent(u)) : '#';
+
+async function api(path, { method = 'GET', body } = {}) {
+  const r = await fetch(path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
+  let j = null; try { j = await r.json(); } catch {}
+  if (!r.ok) { const e = new Error(j?.erro || 'Ocorreu um erro. Tente novamente.'); e.status = r.status; throw e; }
+  return j;
+}
+
+async function load() {
+  try {
+    const me = await api('/api/me');
+    role = me.role;
+    if (role === 'p') { mine = { profile: me.profile, acts: me.acts }; cur = 'mine'; }
+    else { cur = 'admin'; await loadAdmin(); }
+  } catch (e) {
+    if (e.status === 401) { role = null; mine = null; }
+    else { status('Não foi possível ligar ao servidor. Verifique a ligação e recarregue a página.'); return; }
+  }
+  status('');
+  render();
+}
+async function loadAdmin() { const d = await api('/api/admin/data'); all = d.people; }
+
+async function saveAct(a, msg) {
+  const i = mine.acts.findIndex(x => x.id === a.id);
+  if (i >= 0) mine.acts[i] = a; else mine.acts.push(a);
+  render();
+  try { await api('/api/activities/' + a.id, { method: 'PUT', body: a }); toast(msg || 'Gravado.'); }
+  catch (e) { toast(e.message, true); if (e.status === 401) load(); }
+}
+
+/* ---------- vistas ---------- */
+function show(v) {
+  for (const id of ['v-login', 'v-reg', 'v-mine', 'v-admin']) $('#' + id).classList.toggle('hide', id !== v);
+  $('#tab-mine').classList.toggle('hide', role !== 'p');
+  $('#tab-admin').classList.toggle('hide', role !== 'admin');
+  $('#tab-mine').setAttribute('aria-selected', v !== 'v-admin');
+  $('#tab-admin').setAttribute('aria-selected', v === 'v-admin');
+  $('#b-out').classList.toggle('hide', !role);
+}
+function render() {
+  if (!role) { show('v-login'); return; }
+  if (role === 'admin') { show('v-admin'); renderAdmin(); return; }
+  if (cur === 'reg') { show('v-reg'); return; }
+  show('v-mine');
+  const p = mine.profile, g = p.grupo, acts = mine.acts || [];
+  $('#me-name').textContent = p.nome;
+  $('#me-meta').textContent = [G[g]?.n, p.org, p.prov, p.dist].filter(Boolean).join(' · ');
+  const done = acts.filter(a => a.estado === 'Realizada'), comp = done.filter(a => complete(g, a)), pend = acts.filter(a => situ(g, a)[0] === 'Por reportar');
+  const rl = g === 'A' ? 'Pessoas alcançadas' : g === 'B' ? 'Audiência estimada' : 'Visualizações';
+  $('#me-stats').innerHTML = [[acts.length, 'Planificadas'], [done.length, 'Realizadas'], [comp.length, 'Com evidências completas'], [pend.length, 'Por reportar'], [fmt(done.reduce((s, a) => s + reach(g, a), 0)), rl]]
+    .map(([n, l]) => `<div class="stat"><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join('');
+  $('#me-req').innerHTML = `<b>Evidências exigidas por actividade:</b> ${esc(G[g]?.req || '')}. Relate cada actividade até 48 horas depois.`;
+  if (!acts.length) { $('#me-list').innerHTML = `<div class="empty"><h3>Ainda não planificou nenhuma actividade</h3><p>Carregue em “+ Nova actividade” e indique o quê, onde e quando. Prazo para o plano completo: 27 de Novembro.</p></div>`; return; }
+  let last = '', h = '';
+  for (const a of sortActs(acts)) {
+    if (a.data !== last) { last = a.data; h += `<div class="day">${esc(dlabel(a.data))}</div>`; }
+    const [s, c] = situ(g, a), v = a.val || {};
+    h += `<div class="act"><div class="t">${esc(a.ini || '--:--')}<small>até ${esc(a.fim || '--:--')}</small></div><div>
+     <h3>${esc(a.titulo || a.tipo)}</h3>
+     <div class="m">${esc(a.tipo)} · ${esc(a.local)}${a.dist ? ', ' + esc(a.dist) : ''} · ${esc(a.prov)}</div>
+     <div class="chips"><span class="chip ${c}">${esc(s)}</span><span class="chip c-plan">${(a.ev || []).length} evidência(s)</span>${v.estado && v.estado !== 'Por validar' ? `<span class="chip ${v.estado === 'Validada' ? 'c-ok' : 'c-blue'}">ONU Mulheres: ${esc(v.estado)}</span>` : ''}</div>
+     ${v.nota ? `<div class="note" style="margin:6px 0"><b>Comentário da ONU Mulheres:</b> ${esc(v.nota)}</div>` : ''}
+     <div class="row"><button class="btn sm pri" data-rep="${esc(a.id)}">Relatar e evidências</button><button class="btn sm" data-ed="${esc(a.id)}">Editar plano</button></div>
+    </div></div>`;
+  }
+  $('#me-list').innerHTML = h;
+}
+
+function regForm() {
+  cur = 'reg'; show('v-reg');
+  const p = mine.profile;
+  $('#r-nome').value = p.nome || ''; $('#r-grupo').innerHTML = opts(Object.keys(G).map(k => [k, G[k].n]), p.grupo);
+  $('#r-org').value = p.org || ''; $('#r-cont').value = p.cont || ''; $('#r-prov').innerHTML = opts(PROV, p.prov); $('#r-dist').value = p.dist || '';
+}
+
+/* ---------- diálogos ---------- */
+const ov = () => $('#ov'), dlg = () => $('#dlg');
+function openDlg(html) { dlg().innerHTML = html; ov().classList.add('on'); document.body.style.overflow = 'hidden'; const f = dlg().querySelector('input,select,textarea'); f && f.focus(); }
+function closeDlg() { ov().classList.remove('on'); dlg().innerHTML = ''; document.body.style.overflow = ''; }
+
+function planDlg(id) {
+  const g = mine.profile.grupo, a = (mine.acts || []).find(x => x.id === id) || { data: '', prov: mine.profile.prov, dist: mine.profile.dist };
+  openDlg(`<h2>${id ? 'Editar plano' : 'Nova actividade'}</h2><p style="color:var(--mute);margin:0">Indique o que vai fazer, onde e quando.</p>
+  <form id="f-plan">
+   <label for="p-tipo">Tipo de actividade</label><select id="p-tipo" required>${opts(G[g].types, a.tipo, 'Escolha o tipo')}</select>
+   <label for="p-tit">Título / tema <small>(ex.: “Diálogo sobre denúncia de VBG com vendedoras do Mercado Xipamanine”)</small></label><input id="p-tit" value="${esc(a.titulo)}" required>
+   <label for="p-loc">${g === 'C' ? 'Plataforma(s) / local' : g === 'B' ? 'Órgão de comunicação / local' : 'Local exacto'}</label><input id="p-loc" value="${esc(a.local)}" required placeholder="${g === 'C' ? 'Instagram, TikTok…' : g === 'B' ? 'Rádio…, TV…' : 'Mercado…, Universidade…, Paragem…'}">
+   <div class="g2">
+    <div><label for="p-prov">Província</label><select id="p-prov" required>${opts(PROV, a.prov, 'Escolha')}</select></div>
+    <div><label for="p-dist">Distrito / bairro</label><input id="p-dist" value="${esc(a.dist)}"></div>
+   </div>
+   <div class="g4">
+    <div style="grid-column:span 2"><label for="p-data">Data</label><input type="date" id="p-data" value="${esc(a.data)}" min="2026-11-20" max="2026-12-20" required></div>
+    <div><label for="p-ini">Início</label><input type="time" id="p-ini" value="${esc(a.ini)}" required></div>
+    <div><label for="p-fim">Fim</label><input type="time" id="p-fim" value="${esc(a.fim)}" required></div>
+   </div>
+   <div class="g2">
+    <div><label for="p-pub">Público-alvo</label><input id="p-pub" value="${esc(a.publico)}" placeholder="Ex.: vendedoras, estudantes, ouvintes"></div>
+    <div><label for="p-esp">${g === 'A' ? 'Participantes esperados' : g === 'B' ? 'Audiência esperada' : 'Alcance esperado'}</label><input type="number" min="0" inputmode="numeric" id="p-esp" value="${esc(a.esperado)}"></div>
+   </div>
+   <label for="p-parc">Parceiros / convidados <small>(opcional)</small></label><input id="p-parc" value="${esc(a.parc)}">
+   <div class="foot">${id ? `<button type="button" class="btn del" id="p-del">Eliminar</button><span class="sp"></span>` : ''}<button type="button" class="btn" id="p-x">Cancelar</button><button class="btn pri">Gravar plano</button></div>
+  </form>`);
+  $('#p-x').onclick = closeDlg;
+  if (id) $('#p-del').onclick = async () => {
+    const b = $('#p-del'); if (!b.dataset.c) { b.dataset.c = 1; b.textContent = 'Confirmar eliminação'; return; }
+    closeDlg(); mine.acts = mine.acts.filter(x => x.id !== id); render();
+    try { await api('/api/activities/' + id, { method: 'DELETE' }); toast('Actividade eliminada.'); } catch (e) { toast(e.message, true); load(); }
+  };
+  $('#f-plan').addEventListener('submit', e => {
+    e.preventDefault();
+    const n = { ...a, id: a.id || nid(), tipo: $('#p-tipo').value, titulo: $('#p-tit').value.trim(), local: $('#p-loc').value.trim(), prov: $('#p-prov').value, dist: $('#p-dist').value.trim(), data: $('#p-data').value, ini: $('#p-ini').value, fim: $('#p-fim').value, publico: $('#p-pub').value.trim(), esperado: num($('#p-esp').value), parc: $('#p-parc').value.trim(), estado: a.estado || 'Planificada' };
+    if (n.fim && n.ini && n.fim <= n.ini) return toast('A hora de fim deve ser depois do início.', true);
+    if (!n.criado) n.criado = new Date().toISOString();
+    closeDlg(); saveAct(n, id ? 'Plano actualizado.' : 'Actividade planificada.');
+  });
+}
+
+function repDlg(id) {
+  const g = mine.profile.grupo, a0 = (mine.acts || []).find(x => x.id === id); if (!a0) return;
+  const a = JSON.parse(JSON.stringify(a0)); a.r = a.r || {}; a.ev = a.ev || []; const r = a.r;
+  const nf = (k, l) => `<div><label for="q-${k}">${l}</label><input type="number" min="0" inputmode="numeric" id="q-${k}" value="${esc(r[k] ?? '')}"></div>`;
+  const reachF = g === 'A' ? `<fieldset><legend>Participantes alcançados</legend><div class="g4">${nf('m', 'Mulheres')}${nf('h', 'Homens')}${nf('rp', 'Raparigas')}${nf('ro', 'Rapazes')}</div><div class="g2">${nf('enc', 'Casos encaminhados <small>(sem dados pessoais)</small>')}${nf('mat', 'Materiais distribuídos')}</div></fieldset>`
+    : g === 'B' ? `<fieldset><legend>Emissão e audiência</legend><div class="g2"><div><label for="q-meio">Órgão / programa</label><input id="q-meio" value="${esc(r.meio)}"></div><div><label for="q-emi">Data e hora de emissão</label><input id="q-emi" value="${esc(r.emi)}" placeholder="Ex.: 28/11, 18h00"></div>${nf('aud', 'Audiência estimada')}${nf('conv', 'Convidados / oradores')}</div></fieldset>`
+      : `<fieldset><legend>Métricas (48 h após publicar)</legend><div class="g4">${nf('views', 'Visualizações')}${nf('alc', 'Alcance')}${nf('int', 'Interacções')}${nf('part', 'Partilhas')}</div></fieldset>`;
+  openDlg(`<h2>Relato e evidências</h2><p style="margin:0;color:var(--mute)">${esc(a.titulo)} · ${esc(dlabel(a.data))}, ${esc(a.ini)}–${esc(a.fim)} · ${esc(a.local)}</p>
+  <form id="f-rep">
+   <label for="q-est">Situação</label><select id="q-est">${opts(EST, a.estado || 'Planificada')}</select>
+   ${reachF}
+   <label for="q-desc">O que foi feito? <small>(actividade, mensagens abordadas, dinâmica)</small></label><textarea id="q-desc">${esc(r.desc)}</textarea>
+   <label for="q-qst">Principais questões e reacções do público</label><textarea id="q-qst">${esc(r.qst)}</textarea>
+   <label for="q-lic">Desafios e lições aprendidas</label><textarea id="q-lic" style="min-height:70px">${esc(r.lic)}</textarea>
+   <label for="q-links">Links <small>(publicações, gravações, artigos — um por linha)</small></label><textarea id="q-links" style="min-height:70px" placeholder="https://…">${esc(r.links)}</textarea>
+   <fieldset><legend>Evidências</legend>
+    <ul class="req" id="q-req"></ul>
+    <div class="g2"><div><label for="q-k">Tipo de evidência</label><select id="q-k">${opts(Object.entries(EVK), g === 'A' ? 'lista' : g === 'B' ? 'media' : 'captura')}</select></div>
+    <div><label for="q-f">Ficheiros <small>(fotos, PDF, vídeo ou áudio)</small></label><input type="file" id="q-f" multiple accept="image/*,application/pdf,video/*,audio/*"></div></div>
+    <div class="row" style="margin-top:10px"><button type="button" class="btn" id="q-up">Carregar evidências</button><span id="q-prog" style="color:var(--mute)"></span></div>
+    <div class="evs" id="q-evs"></div>
+   </fieldset>
+   <div class="foot"><button type="button" class="btn" id="q-x">Fechar</button><button class="btn pri">Gravar relato</button></div>
+  </form>`);
+  const read = () => {
+    a.estado = $('#q-est').value;
+    for (const k of ['m', 'h', 'rp', 'ro', 'enc', 'mat', 'aud', 'conv', 'views', 'alc', 'int', 'part']) if ($('#q-' + k)) r[k] = num($('#q-' + k).value);
+    for (const k of ['meio', 'emi']) if ($('#q-' + k)) r[k] = $('#q-' + k).value.trim();
+    r.desc = $('#q-desc').value.trim(); r.qst = $('#q-qst').value.trim(); r.lic = $('#q-lic').value.trim(); r.links = $('#q-links').value.trim();
+  };
+  const commit = msg => { read(); a.reportado = new Date().toISOString(); return saveAct(JSON.parse(JSON.stringify(a)), msg); };
+  const drawEv = () => {
+    read();
+    $('#q-req').innerHTML = reqs(g, a).map(([l, ok]) => `<li class="${ok ? 'y' : ''}">${esc(l)}</li>`).join('');
+    $('#q-evs').innerHTML = a.ev.length ? a.ev.map((e, i) => {
+      const img = /^image\//.test(e.type || ''), src = safeHref(e.url);
+      return `<div class="ev"><a class="th" href="${src}" target="_blank" rel="noopener">${img ? `<img src="${src}" alt="${esc(EVK[e.k] || '')}" loading="lazy">` : esc((e.type || '').split('/')[1] || 'ficheiro').toUpperCase()}</a><div class="cap"><span>${esc(EVK[e.k] || e.k)}</span><button type="button" data-rm="${i}">Remover</button></div></div>`;
+    }).join('') : '<span style="color:var(--mute)">Ainda sem ficheiros.</span>';
+  };
+  drawEv();
+  $('#f-rep').addEventListener('input', e => { if (['q-links', 'q-desc', 'q-aud'].includes(e.target.id)) drawEv(); });
+  $('#q-evs').addEventListener('click', async e => {
+    const b = e.target.closest('[data-rm]'); if (!b) return;
+    if (!b.dataset.c) { b.dataset.c = 1; b.textContent = 'Confirmar'; return; }
+    const [ev] = a.ev.splice(Number(b.dataset.rm), 1); drawEv();
+    await commit('Evidência removida.');
+    if (ev) api('/api/upload', { method: 'DELETE', body: { url: ev.url, actId: a.id } }).catch(() => {});
+  });
+  $('#q-x').onclick = closeDlg;
+  $('#q-up').onclick = async () => {
+    const files = [...$('#q-f').files]; if (!files.length) return toast('Escolha primeiro os ficheiros.', true);
+    const k = $('#q-k').value, btn = $('#q-up'); btn.disabled = true; let ok = 0;
+    for (const [i, f0] of files.entries()) {
+      $('#q-prog').textContent = `A carregar ${i + 1} de ${files.length}…`;
+      try {
+        const f = await shrink(f0);
+        if (f.size > 100 * 1024 * 1024) { toast(`“${f0.name}” tem mais de 100 MB.`, true); continue; }
+        const safe = f0.name.normalize('NFD').replace(/[^\w.-]+/g, '_').slice(-80) || 'ficheiro';
+        const res = await upload(`evid/${mine.profile.id}/${a.id}/${safe}`, f, { access: 'private', handleUploadUrl: '/api/upload', contentType: f.type || undefined });
+        a.ev.push({ url: res.url, k, type: f.type || res.contentType || '', nome: f0.name.slice(0, 120), em: new Date().toISOString() }); ok++;
+      } catch (e) { toast(`Falhou o carregamento de ${f0.name}: ${e.message || 'erro'}`, true); }
+    }
+    btn.disabled = false; $('#q-prog').textContent = ''; $('#q-f').value = ''; drawEv();
+    if (ok) commit(`${ok} evidência(s) carregada(s).`);
+  };
+  $('#f-rep').addEventListener('submit', e => { e.preventDefault(); commit('Relato gravado.'); closeDlg(); });
+}
+
+// Reduz fotografias grandes antes de enviar (poupa dados móveis).
+async function shrink(f) {
+  if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size < 1.5e6) return f;
+  try {
+    const bmp = await createImageBitmap(f); const s = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const b = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.82));
+    return b && b.size < f.size ? new File([b], f.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : f;
+  } catch { return f; }
+}
+
+/* ---------- painel ONU Mulheres ---------- */
+function rows() { const out = []; for (const p of all) for (const a of p.acts || []) out.push({ p, a, g: p.profile.grupo, v: a.val || {} }); return out; }
+function bars(el, m) {
+  const e = Object.entries(m).sort((x, y) => y[1] - x[1]); const mx = Math.max(1, ...e.map(x => x[1]));
+  el.innerHTML = e.length ? e.map(([k, n]) => `<div class="b"><span>${esc(k)}</span><div class="tr"><div class="fl" style="width:${n / mx * 100}%"></div></div><span class="n">${n}</span></div>`).join('') : '<p style="color:var(--mute)">Sem dados.</p>';
+}
+function renderAdmin() {
+  koboInit();
+  const R = rows(), ppl = all;
+  const done = R.filter(x => x.a.estado === 'Realizada'), comp = done.filter(x => complete(x.g, x.a));
+  const sum = f => done.reduce((s, x) => s + f(x), 0);
+  $('#a-stats').innerHTML = [[ppl.length, 'Participantes registados'], [R.length, 'Actividades planificadas'], [done.length, 'Realizadas'], [done.length ? Math.round(comp.length / done.length * 100) + '%' : '–', 'Realizadas com evidências completas'],
+    [fmt(sum(x => x.g === 'A' ? reach('A', x.a) : 0)), 'Pessoas alcançadas presencialmente'], [fmt(sum(x => x.g === 'B' ? reach('B', x.a) : 0)), 'Audiência rádio / TV'], [fmt(sum(x => x.g === 'C' ? reach('C', x.a) : 0)), 'Visualizações digitais'], [fmt(sum(x => num(x.a.r?.enc))), 'Casos encaminhados']]
+    .map(([n, l]) => `<div class="stat"><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join('');
+  const bp = {}, bt = {}; for (const x of R) { bp[x.a.prov || '—'] = (bp[x.a.prov || '—'] || 0) + 1; bt[x.a.tipo || '—'] = (bt[x.a.tipo || '—'] || 0) + 1; }
+  bars($('#a-prov'), bp); bars($('#a-type'), bt);
+  const fg = $('#fl-g').value, fp = $('#fl-p').value, fs = $('#fl-s').value, fq = $('#fl-q').value.trim().toLowerCase();
+  const F = R.filter(x => (!fg || x.g === fg) && (!fp || x.a.prov === fp) && (!fs || situ(x.g, x.a)[0] === fs) && (!fq || [x.p.profile.nome, x.a.local, x.a.tipo, x.a.titulo, x.a.dist].join(' ').toLowerCase().includes(fq)));
+  F.sort((x, y) => ((x.a.data || '9') + (x.a.ini || '')).localeCompare((y.a.data || '9') + (y.a.ini || '')));
+  let h = `<thead><tr><th>Data e hora</th><th>Participante</th><th>Actividade</th><th>Local</th><th>Situação</th><th class="num">Alcance</th><th>Evid.</th><th>Validação</th></tr></thead><tbody>`;
+  if (!F.length) h += `<tr><td colspan="8" style="color:var(--mute);padding:24px 8px">Nenhuma actividade ${R.length ? 'corresponde aos filtros' : 'registada ainda'}.</td></tr>`;
+  for (const x of F) {
+    const [s, c] = situ(x.g, x.a), key = x.a.id;
+    h += `<tr class="x" data-k="${esc(key)}"><td>${esc(x.a.data)} ${esc(x.a.ini)}–${esc(x.a.fim)}</td><td>${esc(x.p.profile.nome)}<br><small style="color:var(--mute)">${esc(G[x.g]?.n || '')}</small></td><td>${esc(x.a.titulo)}<br><small style="color:var(--mute)">${esc(x.a.tipo)}</small></td><td>${esc(x.a.local)}<br><small style="color:var(--mute)">${esc([x.a.dist, x.a.prov].filter(Boolean).join(', '))}</small></td><td><span class="chip ${c}">${esc(s)}</span></td><td class="num">${x.a.estado === 'Realizada' ? fmt(reach(x.g, x.a)) : '–'}</td><td>${(x.a.ev || []).length}</td><td>${esc(x.v.estado || 'Por validar')}</td></tr>`;
+    if (open === key) h += `<tr class="det"><td colspan="8">${detail(x)}</td></tr>`;
+  }
+  $('#a-tab').innerHTML = h + '</tbody>';
+  let hp = `<thead><tr><th>Nome</th><th>Grupo</th><th>Organização / perfil</th><th>Província</th><th>Contacto</th><th class="num">Planif.</th><th class="num">Realiz.</th><th class="num">Complet.</th><th></th></tr></thead><tbody>`;
+  for (const p of ppl) {
+    const ac = p.acts || [], g = p.profile.grupo, d = ac.filter(a => a.estado === 'Realizada');
+    hp += `<tr><td>${esc(p.profile.nome)}</td><td>${esc(G[g]?.n || '')}</td><td>${esc(p.profile.org)}</td><td>${esc([p.profile.dist, p.profile.prov].filter(Boolean).join(', '))}</td><td>${esc(p.profile.cont)}</td><td class="num">${ac.length}</td><td class="num">${d.length}</td><td class="num">${d.filter(a => complete(g, a)).length}</td><td><button class="btn sm" data-pin="${esc(p.uid)}" data-nome="${esc(p.profile.nome)}">Repor PIN</button></td></tr>`;
+  }
+  if (!ppl.length) hp += `<tr><td colspan="9" style="color:var(--mute);padding:24px 8px">Ainda ninguém se registou.</td></tr>`;
+  $('#a-ppl').innerHTML = hp + '</tbody>';
+}
+function detail(x) {
+  const a = x.a, r = a.r || {}, g = x.g;
+  const rr = g === 'A' ? `Mulheres ${fmt(r.m)} · Homens ${fmt(r.h)} · Raparigas ${fmt(r.rp)} · Rapazes ${fmt(r.ro)} · Casos encaminhados ${fmt(r.enc)} · Materiais ${fmt(r.mat)}`
+    : g === 'B' ? `Órgão: ${esc(r.meio)} · Emissão: ${esc(r.emi)} · Audiência ${fmt(r.aud)} · Convidados ${fmt(r.conv)}`
+      : `Visualizações ${fmt(r.views)} · Alcance ${fmt(r.alc)} · Interacções ${fmt(r.int)} · Partilhas ${fmt(r.part)}`;
+  const ln = links(a).map(u => /^https:\/\//.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>` : esc(u)).join('<br>');
+  const ev = (a.ev || []).map(e => { const src = safeHref(e.url), img = /^image\//.test(e.type || ''); return `<div class="ev"><a class="th" href="${src}" target="_blank" rel="noopener">${img ? `<img src="${src}" alt="" loading="lazy">` : esc((e.type || '').split('/')[1] || 'ficheiro').toUpperCase()}</a><div class="cap"><span>${esc(EVK[e.k] || e.k)}</span></div></div>`; }).join('');
+  return `<div style="display:grid;gap:8px">
+   <div><b>Contacto:</b> ${esc(x.p.profile.cont)} · <b>Público-alvo:</b> ${esc(a.publico)} · <b>Esperado:</b> ${fmt(a.esperado)}${a.parc ? ' · <b>Parceiros:</b> ' + esc(a.parc) : ''}</div>
+   <div><b>Resultados:</b> ${rr}</div>
+   <div><b>O que foi feito:</b> ${esc(r.desc) || '<i>sem relato</i>'}</div>
+   ${r.qst ? `<div><b>Questões do público:</b> ${esc(r.qst)}</div>` : ''}${r.lic ? `<div><b>Lições:</b> ${esc(r.lic)}</div>` : ''}
+   ${ln ? `<div><b>Links:</b><br>${ln}</div>` : ''}
+   <div><b>Requisitos:</b> ${reqs(g, a).map(([l, o]) => `<span class="chip ${o ? 'c-ok' : 'c-warn'}">${esc(l)}</span>`).join(' ')}</div>
+   ${ev ? `<div class="evs">${ev}</div>` : '<div style="color:var(--mute)">Sem ficheiros carregados.</div>'}
+   <div class="g2" style="align-items:end"><div><label>Validação</label><select data-vs>${opts(VAL, x.v.estado || 'Por validar')}</select></div><div><label>Comentário para o participante</label><input data-vn value="${esc(x.v.nota)}"></div></div>
+   <div><button class="btn sm pri" data-vsave="${esc(a.id)}">Gravar validação</button></div></div>`;
+}
+
+/* ---------- KoboToolbox ---------- */
+let koboOk = false;
+async function koboInit() {
+  if (koboOk) return; koboOk = true;
+  const msg = $('#k-msg');
+  try {
+    const d = await api('/api/admin/kobo');
+    if (!d.configurado) { $('#k-f').innerHTML = '<option value="">—</option>'; msg.textContent = 'O Kobo ainda não está ligado. Na Vercel, adicione a variável KOBO_TOKEN (e KOBO_SERVER, se usar o servidor europeu) e volte a publicar.'; return; }
+    if (!d.forms.length) { $('#k-f').innerHTML = '<option value="">—</option>'; msg.textContent = 'Ligado a ' + d.servidor + ', mas a conta não tem formulários.'; return; }
+    $('#k-f').innerHTML = d.forms.map(f => `<option value="${esc(f.uid)}"${f.uid === d.padrao ? ' selected' : ''}>${esc(f.nome)} (${fmt(f.n)} submissões${f.publicado ? '' : ', não publicado'})</option>`).join('');
+    msg.textContent = 'Ligado a ' + d.servidor + '. Escolha o formulário e carregue em «Ver dados».';
+    if (d.padrao && d.forms.some(f => f.uid === d.padrao)) koboLoad();
+  } catch (e) { koboOk = false; msg.textContent = e.message; }
+}
+async function koboLoad() {
+  const f = $('#k-f').value, msg = $('#k-msg'); if (!f) return;
+  msg.textContent = 'A carregar dados do Kobo…'; $('#k-tab').innerHTML = '';
+  try {
+    const d = await api('/api/admin/kobo?f=' + encodeURIComponent(f));
+    const csv = $('#k-csv'); csv.href = '/api/admin/kobo?csv=1&f=' + encodeURIComponent(f); csv.classList.remove('hide');
+    msg.textContent = `${fmt(d.total)} submissões.` + (d.total > d.rows.length ? ` A tabela mostra as ${d.rows.length} mais recentes; o CSV tem todas.` : '');
+    const cols = d.cols.slice(0, 14);
+    let h = `<thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>`;
+    for (const r of d.rows) h += `<tr>${cols.map(c => `<td>${esc(c === 'Submetido em' && r[c] ? String(r[c]).replace('T', ' ').slice(0, 16) : r[c])}</td>`).join('')}</tr>`;
+    if (!d.rows.length) h += `<tr><td colspan="${cols.length || 1}" style="color:var(--mute);padding:24px 8px">Ainda não há submissões.</td></tr>`;
+    $('#k-tab').innerHTML = h + '</tbody>';
+  } catch (e) { msg.textContent = e.message; }
+}
+
+/* ---------- arranque ---------- */
+export function start() {
+  if (start.done) return; start.done = true;
+  // Em ecrãs pequenos, cada célula das tabelas mostra o nome da coluna.
+  new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document.body, { childList: true, subtree: true });
+  const grp = opts(Object.keys(G).map(k => [k, G[k].n]), '', 'Escolha o seu grupo');
+  $('#n-grupo').innerHTML = grp; $('#n-prov').innerHTML = opts(PROV, '', 'Escolha a província');
+  $('#fl-g').innerHTML = opts(Object.keys(G).map(k => [k, G[k].n]), '', 'Todos');
+  $('#fl-p').innerHTML = opts(PROV, '', 'Todas');
+  $('#fl-s').innerHTML = opts(SIT, '', 'Todas');
+
+  $('#f-login').addEventListener('submit', async e => {
+    e.preventDefault();
+    try { await api('/api/auth/login', { method: 'POST', body: { cont: $('#l-cont').value, pin: $('#l-pin').value } }); $('#l-pin').value = ''; await load(); }
+    catch (err) { toast(err.message, true); }
+  });
+  $('#f-new').addEventListener('submit', async e => {
+    e.preventDefault();
+    if ($('#n-pin').value !== $('#n-pin2').value) return toast('Os PINs não coincidem.', true);
+    const b = { nome: $('#n-nome').value, grupo: $('#n-grupo').value, org: $('#n-org').value, cont: $('#n-cont').value, prov: $('#n-prov').value, dist: $('#n-dist').value, pin: $('#n-pin').value, tor: $('#n-tor').checked };
+    try { await api('/api/auth/register', { method: 'POST', body: b }); toast('Registo criado. Guarde o seu PIN.'); await load(); }
+    catch (err) { toast(err.message, true); }
+  });
+  $('#b-adm').onclick = () => $('#f-adm').classList.toggle('hide');
+  $('#f-adm').addEventListener('submit', async e => {
+    e.preventDefault();
+    try { await api('/api/auth/admin', { method: 'POST', body: { password: $('#a-pw').value } }); $('#a-pw').value = ''; await load(); }
+    catch (err) { toast(err.message, true); }
+  });
+  $('#b-out').onclick = async () => { await api('/api/auth/logout', { method: 'POST' }).catch(() => {}); role = null; mine = null; all = []; koboOk = false; render(); };
+
+  $('#f-reg').addEventListener('submit', async e => {
+    e.preventDefault();
+    const p = { nome: $('#r-nome').value.trim(), grupo: $('#r-grupo').value, org: $('#r-org').value.trim(), prov: $('#r-prov').value, dist: $('#r-dist').value.trim() };
+    try { await api('/api/me', { method: 'PUT', body: p }); Object.assign(mine.profile, p); cur = 'mine'; render(); toast('Registo actualizado.'); }
+    catch (err) { toast(err.message, true); }
+  });
+  $('#r-cancel').onclick = () => { cur = 'mine'; render(); };
+  $('#b-prof').onclick = regForm;
+  $('#b-new').onclick = () => planDlg(null);
+  $('#me-list').addEventListener('click', e => { const r = e.target.closest('[data-rep]'), d = e.target.closest('[data-ed]'); if (r) repDlg(r.dataset.rep); if (d) planDlg(d.dataset.ed); });
+  $('#tab-mine').onclick = () => { cur = 'mine'; render(); };
+
+  ov().addEventListener('click', e => { if (e.target === ov()) closeDlg(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && ov().classList.contains('on')) closeDlg(); });
+
+  $('#a-tab').addEventListener('click', async e => {
+    const sv = e.target.closest('[data-vsave]');
+    if (sv) {
+      const id = sv.dataset.vsave, box = sv.closest('td');
+      const estado = box.querySelector('[data-vs]').value, nota = box.querySelector('[data-vn]').value.trim();
+      try { await api('/api/admin/validate', { method: 'POST', body: { id, estado, nota } }); for (const p of all) for (const a of p.acts) if (a.id === id) a.val = { estado, nota }; renderAdmin(); toast('Validação gravada.'); }
+      catch (err) { toast(err.message, true); }
+      return;
+    }
+    if (e.target.closest('.det')) return;
+    const tr = e.target.closest('tr.x'); if (!tr) return; open = open === tr.dataset.k ? null : tr.dataset.k; renderAdmin();
+  });
+  $('#a-ppl').addEventListener('click', async e => {
+    const b = e.target.closest('[data-pin]'); if (!b) return;
+    if (!b.dataset.c) { b.dataset.c = 1; b.textContent = 'Confirmar'; return; }
+    try {
+      const { pin } = await api('/api/admin/reset-pin', { method: 'POST', body: { id: b.dataset.pin } });
+      openDlg(`<h2>Novo PIN</h2><p>Comunique este PIN a ${esc(b.dataset.nome)} por telefone ou mensagem. Não será mostrado de novo.</p><div class="pinbox">${esc(pin)}</div><div class="foot"><button class="btn pri" id="pin-x">Fechar</button></div>`);
+      $('#pin-x').onclick = closeDlg;
+    } catch (err) { toast(err.message, true); }
+    renderAdmin();
+  });
+  for (const id of ['#fl-g', '#fl-p', '#fl-s']) $(id).addEventListener('change', renderAdmin);
+  $('#fl-q').addEventListener('input', renderAdmin);
+  $('#k-load').onclick = koboLoad;
+  $('#k-f').addEventListener('change', koboLoad);
+  $('#b-ref').onclick = async () => { try { await loadAdmin(); renderAdmin(); toast('Dados actualizados.'); } catch (e) { toast(e.message, true); } };
+
+  load();
+}
