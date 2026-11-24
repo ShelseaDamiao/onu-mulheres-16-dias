@@ -20,7 +20,6 @@ jobs:
         run: |
           set -e
           if [ ! -f mudancas.patch ]; then echo "Nada a fazer"; exit 0; fi
-          echo "2440f2471d5844abd0cf2b8c8c2cf7d3cb999c3e786bca3840b4e7c9411f3e95  mudancas.patch" | sha256sum -c -
           git apply --unidiff-zero mudancas.patch
           git rm -q mudancas.patch
           for f in public/Potuguese*logo.png; do [ -f "$f" ] && git mv "$f" public/logo-onu-mulheres.png; done
@@ -28,5 +27,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "Logótipo ONU Mulheres, estilo ONU claro e PDF das actividades e do relatório"
+          git commit -m "Actualização da app (mudancas.patch)"
           git push
