@@ -1,0 +1,208 @@
+diff --git a/app/api/admin/csv/route.js b/app/api/admin/csv/route.js
+--- a/app/api/admin/csv/route.js
++++ b/app/api/admin/csv/route.js
+@@ -17,2 +17,2 @@ export async function GET(req) {
+-    rows = [['Nome', 'Grupo', 'Organização', 'Contacto', 'Província', 'Distrito', 'Registado em', 'Planificadas', 'Realizadas'],
+-      ...ppl.map(p => [p.nome, NOMES[p.grupo], p.org, p.contacto, p.prov, p.dist, new Date(p.criado).toISOString().slice(0, 10), p.n, p.nr])];
++    rows = [['Nome', 'Grupo', 'Organização', 'Telefone', 'E-mail', 'WhatsApp', 'Província', 'Distrito', 'Registado em', 'Planificadas', 'Realizadas'],
++      ...ppl.map(p => [p.nome, NOMES[p.grupo], p.org, p.contacto, p.email, p.whatsapp, p.prov, p.dist, new Date(p.criado).toISOString().slice(0, 10), p.n, p.nr])];
+@@ -20,2 +20,2 @@ export async function GET(req) {
+-    const acts = await db`SELECT a.*, p.nome, p.grupo, p.org, p.contacto FROM activities a JOIN participants p ON p.id = a.participant_id`;
+-    rows = [['Data', 'Início', 'Fim', 'Participante', 'Grupo', 'Organização', 'Contacto', 'Tipo', 'Título', 'Local', 'Distrito', 'Província', 'Público-alvo', 'Esperado', 'Estado',
++    const acts = await db`SELECT a.*, p.nome, p.grupo, p.org, p.contacto, p.email, p.whatsapp FROM activities a JOIN participants p ON p.id = a.participant_id`;
++    rows = [['Data', 'Início', 'Fim', 'Participante', 'Grupo', 'Organização', 'Telefone', 'E-mail', 'WhatsApp', 'Tipo', 'Título', 'Local', 'Distrito', 'Província', 'Público-alvo', 'Esperado', 'Estado',
+@@ -27 +27 @@ export async function GET(req) {
+-      rows.push([a.data, a.ini, a.fim, x.nome, NOMES[x.grupo], x.org, x.contacto, a.tipo, a.titulo, a.local, a.dist, a.prov, a.publico, a.esperado, a.estado,
++      rows.push([a.data, a.ini, a.fim, x.nome, NOMES[x.grupo], x.org, x.contacto, x.email, x.whatsapp, a.tipo, a.titulo, a.local, a.dist, a.prov, a.publico, a.esperado, a.estado,
+diff --git a/app/api/auth/login/route.js b/app/api/auth/login/route.js
+--- a/app/api/auth/login/route.js
++++ b/app/api/auth/login/route.js
+@@ -4 +4 @@ import { setSession } from '@/lib/auth';
+-import { ok, fail, normContacto } from '@/lib/util';
++import { ok, fail, normContacto, normTel } from '@/lib/util';
+@@ -8 +8 @@ export async function POST(req) {
+-  const contacto = normContacto(b.cont), pin = String(b.pin || '');
++  const contacto = normContacto(b.cont), tel = normTel(b.cont), pin = String(b.pin || '');
+@@ -12 +12,4 @@ export async function POST(req) {
+-  const [p] = await q`SELECT id, pin_hash, falhas, bloqueado_ate FROM participants WHERE contacto = ${contacto}`;
++  // Entra com o telefone (em qualquer formato) ou com o e-mail registado.
++  const [p] = contacto.includes('@')
++    ? await q`SELECT id, pin_hash, falhas, bloqueado_ate FROM participants WHERE email = ${contacto} OR contacto = ${contacto} LIMIT 1`
++    : await q`SELECT id, pin_hash, falhas, bloqueado_ate FROM participants WHERE contacto = ${tel} OR contacto = ${contacto} LIMIT 1`;
+diff --git a/app/api/auth/register/route.js b/app/api/auth/register/route.js
+--- a/app/api/auth/register/route.js
++++ b/app/api/auth/register/route.js
+@@ -4 +4 @@ import { setSession } from '@/lib/auth';
+-import { ok, fail, str, normContacto, newId, GRUPOS, PROV } from '@/lib/util';
++import { ok, fail, str, normTel, normEmail, newId, GRUPOS, PROV } from '@/lib/util';
+@@ -8 +8,2 @@ export async function POST(req) {
+-  const nome = str(b.nome, 120), grupo = b.grupo, contacto = normContacto(b.cont), pin = String(b.pin || '');
++  const nome = str(b.nome, 120), grupo = b.grupo, contacto = normTel(b.cont), pin = String(b.pin || '');
++  const email = normEmail(b.email), whatsapp = normTel(b.wa || b.cont);
+@@ -10 +11,3 @@ export async function POST(req) {
+-  if (contacto.length < 6) return fail('Indique um telefone ou e-mail válido.');
++  if (contacto.length < 9) return fail('Indique um número de telefone válido.');
++  if (str(b.email) && !email) return fail('O e-mail não parece válido. Corrija-o ou deixe o campo vazio.');
++  if (whatsapp.length < 9) return fail('Indique um número de WhatsApp válido.');
+@@ -16 +19,5 @@ export async function POST(req) {
+-  if (ex.length) return fail('Já existe um registo com este contacto. Use “Entrar”.', 409);
++  if (ex.length) return fail('Já existe um registo com este telefone. Use “Entrar”.', 409);
++  if (email) {
++    const exe = await q`SELECT id FROM participants WHERE email = ${email} OR contacto = ${email}`;
++    if (exe.length) return fail('Já existe um registo com este e-mail. Use “Entrar”.', 409);
++  }
+@@ -19,2 +26,2 @@ export async function POST(req) {
+-  await q`INSERT INTO participants (id, nome, grupo, org, contacto, prov, dist, tor, pin_hash)
+-          VALUES (${id}, ${nome}, ${grupo}, ${str(b.org, 160)}, ${contacto}, ${b.prov}, ${str(b.dist, 120)}, true, ${hash})`;
++  await q`INSERT INTO participants (id, nome, grupo, org, contacto, email, whatsapp, prov, dist, tor, pin_hash)
++          VALUES (${id}, ${nome}, ${grupo}, ${str(b.org, 160)}, ${contacto}, ${email || null}, ${whatsapp}, ${b.prov}, ${str(b.dist, 120)}, true, ${hash})`;
+diff --git a/app/api/me/route.js b/app/api/me/route.js
+--- a/app/api/me/route.js
++++ b/app/api/me/route.js
+@@ -3 +3 @@ import { getSession } from '@/lib/auth';
+-import { ok, fail, str, publicProfile, GRUPOS, PROV } from '@/lib/util';
++import { ok, fail, str, normTel, normEmail, publicProfile, GRUPOS, PROV } from '@/lib/util';
+@@ -21,0 +22,3 @@ export async function PUT(req) {
++  const email = normEmail(b.email), whatsapp = normTel(b.wa);
++  if (str(b.email) && !email) return fail('O e-mail não parece válido. Corrija-o ou deixe o campo vazio.');
++  if (whatsapp.length < 9) return fail('Indique um número de WhatsApp válido.');
+@@ -23,2 +26,6 @@ export async function PUT(req) {
+-  await sql()`UPDATE participants SET nome = ${str(b.nome, 120)}, grupo = ${b.grupo}, org = ${str(b.org, 160)}, prov = ${b.prov}, dist = ${str(b.dist, 120)} WHERE id = ${s.pid}`;
+-  return ok({ ok: true });
++  if (email) {
++    const exe = await sql()`SELECT id FROM participants WHERE (email = ${email} OR contacto = ${email}) AND id <> ${s.pid}`;
++    if (exe.length) return fail('Este e-mail já está noutro registo.', 409);
++  }
++  await sql()`UPDATE participants SET nome = ${str(b.nome, 120)}, grupo = ${b.grupo}, org = ${str(b.org, 160)}, prov = ${b.prov}, dist = ${str(b.dist, 120)}, email = ${email || null}, whatsapp = ${whatsapp} WHERE id = ${s.pid}`;
++  return ok({ ok: true, email, wa: whatsapp });
+diff --git a/app/globals.css b/app/globals.css
+--- a/app/globals.css
++++ b/app/globals.css
+@@ -2 +2 @@
+-/* ESTILO: ONU claro — fundo branco, azul ONU para acções, laranja suave da campanha só como acento.
++/* ESTILO: ONU claro com o laranja dos 16 Dias num tom suave (faixa do topo, botões, destaques); azul ONU para ligações.
+@@ -11 +11 @@
+---or:#F7A15E;--or-soft:#fdeee2;--or-d:#c0661f;--or-ink:#1b2a38;
++--or:#F7A15E;--or-band:#F8A86A;--or-btn:#F39549;--or-btn-h:#EC8434;--or-soft:#fdeee2;--or-d:#b4561a;--or-ink:#1b2a38;
+@@ -21 +21 @@ a{color:var(--blue)}
+-header.band{background:#fff;color:var(--ink);padding-bottom:0;border-bottom:1px solid var(--line);box-shadow:inset 0 5px 0 var(--or)}
++header.band{background:linear-gradient(180deg,var(--or-band),var(--or));color:var(--or-ink);padding-bottom:0}
+@@ -23,3 +23,4 @@ header.band{background:#fff;color:var(--ink);padding-bottom:0;border-bottom:1px
+-.brand img{height:clamp(44px,7vw,64px);width:auto;display:block;opacity:0;transition:opacity .2s}.brand img.ok{opacity:1}
+-.brand .camp{font:700 13px Archivo,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--or-d);background:var(--or-soft);border-radius:999px;padding:5px 12px}
+-header h1{color:var(--un-d)}
++.brand .logo{background:#fff;border-radius:12px;padding:8px 14px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
++.brand img{height:clamp(40px,6.5vw,58px);width:auto;display:block;opacity:0;transition:opacity .2s}.brand img.ok{opacity:1}
++.brand .camp{font:700 13px Archivo,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--or-ink);background:rgba(255,255,255,.55);border-radius:999px;padding:5px 12px}
++header h1{color:var(--or-ink)}
+@@ -28,2 +29,2 @@ header .sub{font-size:17px;margin:8px 0 18px;max-width:60ch}
+-.tabs button{border:0;border-bottom:3px solid transparent;background:transparent;color:var(--mute);font:700 16px Archivo,sans-serif;padding:12px 16px;min-height:44px;cursor:pointer}
+-.tabs button[aria-selected=true]{color:var(--un-d);border-bottom-color:var(--un)}
++.tabs button{border:0;background:transparent;color:var(--or-ink);font:700 16px Archivo,sans-serif;padding:12px 16px;border-radius:10px 10px 0 0;min-height:44px;cursor:pointer}
++.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+@@ -31,2 +32,2 @@ header .sub{font-size:17px;margin:8px 0 18px;max-width:60ch}
+-.stat{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--un);border-radius:12px;padding:12px 14px}
+-.stat b{color:var(--un-d);display:block;font:800 clamp(24px,3.5vw,32px)/1.1 Archivo,sans-serif}
++.stat{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--or);border-radius:12px;padding:12px 14px}
++.stat b{color:var(--ink);display:block;font:800 clamp(24px,3.5vw,32px)/1.1 Archivo,sans-serif}
+@@ -37 +38 @@ header .sub{font-size:17px;margin:8px 0 18px;max-width:60ch}
+-.btn.pri{background:var(--un);border-color:var(--un);color:#fff;font-weight:700}.btn.pri:hover{background:var(--un-d)}
++.btn.pri{background:var(--or-btn);border-color:var(--or-btn);color:var(--or-ink);font-weight:700}.btn.pri:hover{background:var(--or-btn-h);border-color:var(--or-btn-h)}
+@@ -50 +51 @@ textarea{min-height:90px;resize:vertical}
+-.day{margin:26px 0 8px;font:800 15px Archivo,sans-serif;color:var(--un-d);border-bottom:2px solid var(--or);padding-bottom:4px}
++.day{margin:26px 0 8px;font:800 15px Archivo,sans-serif;color:var(--or-d);border-bottom:2px solid var(--or);padding-bottom:4px}
+@@ -76 +77 @@ legend{font:700 15px Archivo,sans-serif;padding:0 6px}
+-.bars .tr{background:var(--line);border-radius:6px;height:14px;overflow:hidden}.bars .fl{background:var(--un);height:100%}
++.bars .tr{background:var(--line);border-radius:6px;height:14px;overflow:hidden}.bars .fl{background:var(--or);height:100%}
+@@ -95,0 +97,3 @@ tr.x{cursor:pointer}tr.x:hover{background:var(--panel)}
++
++.wa{color:#128c4b;font-weight:600;text-decoration:none}.wa:hover{text-decoration:underline}
++.chk{display:flex;align-items:center;gap:8px;font-weight:400;font-size:15px;margin:6px 0 0}.chk input{width:auto;min-height:0}
+diff --git a/app/markup.js b/app/markup.js
+--- a/app/markup.js
++++ b/app/markup.js
+@@ -4 +4 @@ export const MARKUP = `
+-  <div class="brand"><img id="logo" src="/logo-onu-mulheres.png" alt="ONU Mulheres — Para todas as mulheres e raparigas"><span class="camp">16 Dias de Activismo 2026</span></div>
++  <div class="brand"><span class="logo"><img id="logo" src="/logo-onu-mulheres.png" alt="ONU Mulheres — Para todas as mulheres e raparigas"></span><span class="camp">16 Dias de Activismo 2026</span></div>
+@@ -24 +24 @@ export const MARKUP = `
+-          <label for="l-cont">Telefone ou e-mail</label><input id="l-cont" autocomplete="username" required>
++          <label for="l-cont">Telefone ou e-mail</label><input id="l-cont" autocomplete="username" placeholder="ex.: 84 123 4567" required>
+@@ -38 +38,4 @@ export const MARKUP = `
+-            <div><label for="n-cont">Telefone ou e-mail</label><input id="n-cont" required autocomplete="username"></div>
++            <div><label for="n-cont">Telefone <small>(usado para entrar)</small></label><input id="n-cont" type="tel" inputmode="tel" required autocomplete="tel" placeholder="ex.: 84 123 4567"></div>
++            <div><label for="n-email">E-mail <small>(se tiver)</small></label><input id="n-email" type="email" autocomplete="email" placeholder="nome@exemplo.com"></div>
++            <div><label for="n-wa">WhatsApp</label><input id="n-wa" type="tel" inputmode="tel" placeholder="ex.: 84 123 4567" required>
++              <label class="chk"><input type="checkbox" id="n-wa-same" checked>É o mesmo número do telefone</label></div>
+@@ -64 +67,3 @@ export const MARKUP = `
+-          <div><label for="r-cont">Telefone ou e-mail <small>(não editável)</small></label><input id="r-cont" disabled></div>
++          <div><label for="r-cont">Telefone <small>(não editável)</small></label><input id="r-cont" disabled></div>
++          <div><label for="r-email">E-mail <small>(se tiver)</small></label><input id="r-email" type="email" autocomplete="email"></div>
++          <div><label for="r-wa">WhatsApp</label><input id="r-wa" type="tel" inputmode="tel" required></div>
+diff --git a/app/ui.js b/app/ui.js
+--- a/app/ui.js
++++ b/app/ui.js
+@@ -46,0 +47,4 @@ const sortActs = l => [...l].sort((x, y) => ((x.data || '9') + (x.ini || '')).lo
++// Contactos: telefone legível, ligação para WhatsApp e para e-mail.
++const telFmt = t => { const d = String(t || '').replace(/\D/g, ''); return /^2588\d{8}$/.test(d) ? '+258 ' + d.slice(3, 5) + ' ' + d.slice(5, 8) + ' ' + d.slice(8) : (t || ''); };
++const waLink = t => { const d = String(t || '').replace(/\D/g, ''); return d.length >= 9 ? `<a class="wa" href="https://wa.me/${esc(d)}" target="_blank" rel="noopener">WhatsApp ${esc(telFmt(d))}</a>` : ''; };
++const contactos = p => [`Tel. ${esc(telFmt(p.cont))}`, p.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : '', waLink(p.wa)].filter(Boolean).join('<br>');
+@@ -121 +125 @@ function regForm() {
+-  $('#r-org').value = p.org || ''; $('#r-cont').value = p.cont || ''; $('#r-prov').innerHTML = opts(PROV, p.prov); $('#r-dist').value = p.dist || '';
++  $('#r-org').value = p.org || ''; $('#r-cont').value = telFmt(p.cont); $('#r-email').value = p.email || ''; $('#r-wa').value = telFmt(p.wa || p.cont); $('#r-prov').innerHTML = opts(PROV, p.prov); $('#r-dist').value = p.dist || '';
+@@ -277 +281 @@ function renderAdmin() {
+-    hp += `<tr><td>${esc(p.profile.nome)}</td><td>${esc(G[g]?.n || '')}</td><td>${esc(p.profile.org)}</td><td>${esc([p.profile.dist, p.profile.prov].filter(Boolean).join(', '))}</td><td>${esc(p.profile.cont)}</td><td class="num">${ac.length}</td><td class="num">${d.length}</td><td class="num">${d.filter(a => complete(g, a)).length}</td><td><button class="btn sm" data-pin="${esc(p.uid)}" data-nome="${esc(p.profile.nome)}">Repor PIN</button></td></tr>`;
++    hp += `<tr><td>${esc(p.profile.nome)}</td><td>${esc(G[g]?.n || '')}</td><td>${esc(p.profile.org)}</td><td>${esc([p.profile.dist, p.profile.prov].filter(Boolean).join(', '))}</td><td>${contactos(p.profile)}</td><td class="num">${ac.length}</td><td class="num">${d.length}</td><td class="num">${d.filter(a => complete(g, a)).length}</td><td><button class="btn sm" data-pin="${esc(p.uid)}" data-nome="${esc(p.profile.nome)}">Repor PIN</button></td></tr>`;
+@@ -290 +294 @@ function detail(x) {
+-   <div><b>Contacto:</b> ${esc(x.p.profile.cont)} · <b>Público-alvo:</b> ${esc(a.publico)} · <b>Esperado:</b> ${fmt(a.esperado)}${a.parc ? ' · <b>Parceiros:</b> ' + esc(a.parc) : ''}</div>
++   <div><b>Contactos:</b> ${contactos(x.p.profile).replace(/<br>/g, ' · ')} · <b>Público-alvo:</b> ${esc(a.publico)} · <b>Esperado:</b> ${fmt(a.esperado)}${a.parc ? ' · <b>Parceiros:</b> ' + esc(a.parc) : ''}</div>
+@@ -358 +362 @@ function logoData() {
+-const PDF_AZUL = [10, 116, 185], PDF_LARANJA = [247, 161, 94], PDF_TINTA = [27, 42, 56], PDF_CINZA = [91, 107, 121];
++const PDF_AZUL = [10, 116, 185], PDF_LARANJA = [247, 161, 94], PDF_LARANJA_T = [243, 149, 73], PDF_TINTA = [27, 42, 56], PDF_CINZA = [91, 107, 121];
+@@ -387 +391 @@ async function gerarPDF(tipo, itens, ambito) {
+-      doc.setFillColor(...PDF_LARANJA); doc.rect(0, 0, W, 2.2, 'F');
++      doc.setFillColor(...PDF_LARANJA); doc.rect(0, 0, W, 3, 'F');
+@@ -390 +394 @@ async function gerarPDF(tipo, itens, ambito) {
+-      doc.setTextColor(...PDF_AZUL); doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.text(titulo, W - M, 11, { align: 'right' });
++      doc.setTextColor(...PDF_TINTA); doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.text(titulo, W - M, 11, { align: 'right' });
+@@ -408,2 +412,2 @@ async function gerarPDF(tipo, itens, ambito) {
+-      doc.setFillColor(...PDF_AZUL); doc.rect(x, 32, bw, 0.9, 'F');
+-      doc.setTextColor(...PDF_AZUL); doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(String(v), x + 3, 40);
++      doc.setFillColor(...PDF_LARANJA); doc.rect(x, 32, bw, 0.9, 'F');
++      doc.setTextColor(...PDF_TINTA); doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(String(v), x + 3, 40);
+@@ -432 +436 @@ async function gerarPDF(tipo, itens, ambito) {
+-      headStyles: { fillColor: PDF_AZUL, textColor: 255, fontStyle: 'bold', fontSize: 8.5 },
++      headStyles: { fillColor: PDF_LARANJA_T, textColor: PDF_TINTA, fontStyle: 'bold', fontSize: 8.5 },
+@@ -476 +480 @@ export function start() {
+-    const b = { nome: $('#n-nome').value, grupo: $('#n-grupo').value, org: $('#n-org').value, cont: $('#n-cont').value, prov: $('#n-prov').value, dist: $('#n-dist').value, pin: $('#n-pin').value, tor: $('#n-tor').checked };
++    const b = { nome: $('#n-nome').value, grupo: $('#n-grupo').value, org: $('#n-org').value, cont: $('#n-cont').value, email: $('#n-email').value, wa: $('#n-wa-same').checked ? $('#n-cont').value : $('#n-wa').value, prov: $('#n-prov').value, dist: $('#n-dist').value, pin: $('#n-pin').value, tor: $('#n-tor').checked };
+@@ -479,0 +484,2 @@ export function start() {
++  const waSync = () => { const same = $('#n-wa-same').checked; $('#n-wa').disabled = same; $('#n-wa').required = !same; if (same) $('#n-wa').value = $('#n-cont').value; };
++  $('#n-wa-same').addEventListener('change', waSync); $('#n-cont').addEventListener('input', waSync); waSync();
+@@ -490,2 +496,2 @@ export function start() {
+-    const p = { nome: $('#r-nome').value.trim(), grupo: $('#r-grupo').value, org: $('#r-org').value.trim(), prov: $('#r-prov').value, dist: $('#r-dist').value.trim() };
+-    try { await api('/api/me', { method: 'PUT', body: p }); Object.assign(mine.profile, p); cur = 'mine'; render(); toast('Registo actualizado.'); }
++    const p = { nome: $('#r-nome').value.trim(), grupo: $('#r-grupo').value, org: $('#r-org').value.trim(), prov: $('#r-prov').value, dist: $('#r-dist').value.trim(), email: $('#r-email').value.trim(), wa: $('#r-wa').value.trim() };
++    try { const r = await api('/api/me', { method: 'PUT', body: p }); Object.assign(mine.profile, p, { email: r.email, wa: r.wa }); cur = 'mine'; render(); toast('Registo actualizado.'); }
+diff --git a/lib/db.js b/lib/db.js
+--- a/lib/db.js
++++ b/lib/db.js
+@@ -42,0 +43,3 @@ export function ensure() {
++      await q`ALTER TABLE participants ADD COLUMN IF NOT EXISTS email TEXT`;
++      await q`ALTER TABLE participants ADD COLUMN IF NOT EXISTS whatsapp TEXT`;
++      await q`CREATE INDEX IF NOT EXISTS participants_email ON participants(email)`;
+diff --git a/lib/util.js b/lib/util.js
+--- a/lib/util.js
++++ b/lib/util.js
+@@ -13,0 +14,9 @@ export function normContacto(v) { return str(v, 120).toLowerCase().replace(/\s+/
++// Telefone: só dígitos; números moçambicanos de 9 dígitos (8x...) recebem o indicativo 258.
++export function normTel(v) {
++  const d = String(v ?? '').replace(/\D/g, '').replace(/^00/, '');
++  return /^8\d{8}$/.test(d) ? '258' + d : d;
++}
++export function normEmail(v) {
++  const e = str(v, 160).toLowerCase().replace(/\s+/g, '');
++  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) ? e : '';
++}
+@@ -43 +52 @@ export function publicProfile(p) {
+-  return { id: p.id, nome: p.nome, grupo: p.grupo, org: p.org, cont: p.contacto, prov: p.prov, dist: p.dist, tor: p.tor, criado: p.criado };
++  return { id: p.id, nome: p.nome, grupo: p.grupo, org: p.org, cont: p.contacto, email: p.email || '', wa: p.whatsapp || '', prov: p.prov, dist: p.dist, tor: p.tor, criado: p.criado };
