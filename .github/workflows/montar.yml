@@ -20,7 +20,7 @@ jobs:
         run: |
           set -e
           if [ ! -f sistema-16-dias-vercel.zip ]; then echo "Nada a fazer"; exit 0; fi
-          echo "777122b8fc2825ad53bcd176d3214f386a982bc8a0f889cf8bddbc0c939ba3f4  kobo.patch" | sha256sum -c -
+          echo "25a9cc190f9a51c93fd4af0bbb7f2e84ce0689f4c8f76ab85d4bb2f789dae1bd  kobo.patch" | sha256sum -c -
           unzip -q sistema-16-dias-vercel.zip -d /tmp/z
           cd /tmp/z/app16
           git init -q
