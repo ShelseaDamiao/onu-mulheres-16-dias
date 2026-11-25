@@ -1,6 +1,6 @@
 import { getSession } from '@/lib/auth';
 import { ok, fail } from '@/lib/util';
-import { koboConf, koboForms, koboData, flat, columns } from '@/lib/kobo';
+import { koboConf, koboForms, koboData, flat, columns, anexos } from '@/lib/kobo';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -21,13 +21,13 @@ export async function GET(req) {
       const forms = await koboForms();
       return ok({ configurado: true, servidor: server, padrao: (process.env.KOBO_FORM || '').trim(), forms });
     }
-    const rows = (await koboData(f)).map(flat);
+    const raw = await koboData(f), rows = raw.map(flat);
     const cols = columns(rows);
     if (p.get('csv')) {
       const csv = String.fromCharCode(0xFEFF) + [cols, ...rows.map(r => cols.map(c => r[c]))].map(r => r.map(q).join(',')).join('\r\n');
       return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="kobo_${f}_${new Date().toISOString().slice(0, 10)}.csv"` } });
     }
-    return ok({ configurado: true, total: rows.length, cols, rows: rows.slice(-300).reverse() });
+    return ok({ configurado: true, total: rows.length, cols, rows: rows.slice(-300).reverse(), anexos: raw.slice(-300).reverse().map(anexos) });
   } catch (e) {
     return fail(e.message || 'Falha ao ligar ao Kobo.', 502);
   }
