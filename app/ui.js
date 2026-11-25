@@ -117,6 +117,29 @@ function lbShow() {
 }
 function lbGo(d) { if (!lb?.items?.length) return; lb.i = (lb.i + d + lb.items.length) % lb.items.length; lbShow(); }
 function lbClose() { lb.classList.remove('on'); lb.querySelector('.lb-body').innerHTML = ''; }
+// Envio automático para o Kobo: estado e botão para reenviar.
+const koboBadge = a => !a.kobo ? '' : `<br><small class="kb kb-${esc(a.kobo)}" title="${esc(a.koboErro || '')}">Kobo: ${a.kobo === 'ok' ? 'enviado' : a.kobo === 'erro' ? 'erro' : 'pendente'}</small>`;
+function koboSyncMsg(d, extra) {
+  let s = $('#k-sinc');
+  if (!s) { s = document.createElement('p'); s.id = 'k-sinc'; s.className = 'note'; $('#k-msg').after(s); }
+  s.textContent = `Envio automático da plataforma para o Kobo: ${fmt(d.enviados)} de ${fmt(d.total)} actividades enviadas` + (d.restam ? ` · ${fmt(d.restam)} por enviar` : '') + (d.com_erro ? ` · ${fmt(d.com_erro)} com erro${d.ultimoErro ? ' (' + d.ultimoErro + ')' : ''}` : '') + (extra ? ' · ' + extra : '');
+}
+async function koboSyncUI() {
+  if (!$('#k-sync')) {
+    const b = document.createElement('button'); b.type = 'button'; b.id = 'k-sync'; b.className = 'btn sm'; b.textContent = 'Enviar tudo para o Kobo';
+    $('#k-load').after(b); b.onclick = () => koboSync(true);
+  }
+  try { const d = await api('/api/admin/kobo/sync'); if (d.configurado) koboSyncMsg(d); } catch {}
+}
+async function koboSync(tudo) {
+  const b = $('#k-sync'); b.disabled = true; let d, primeira = true, n = 0;
+  try {
+    do { d = await api('/api/admin/kobo/sync', { method: 'POST', body: { tudo: tudo && primeira } }); primeira = false; n += d.feitos; koboSyncMsg(d, 'a enviar…'); } while (d.restam > 0 && d.feitos > 0);
+    koboSyncMsg(d, `${fmt(n)} enviada(s) agora`);
+    toast(d.com_erro ? 'Envio para o Kobo concluído com erros.' : 'Envio para o Kobo concluído.', !!d.com_erro);
+    await loadAdmin(); renderAdmin(); koboLoad();
+  } catch (e) { toast(e.message, true); } finally { b.disabled = false; }
+}
 const safeHref = u => /^https:\/\//.test(u) ? esc('/api/file?u=' + encodeURIComponent(u)) : '#';
 
 async function api(path, { method = 'GET', body } = {}) {
@@ -340,7 +363,7 @@ function renderAdmin() {
   if (!F.length) h += `<tr><td colspan="8" style="color:var(--mute);padding:24px 8px">Nenhuma actividade ${R.length ? 'corresponde aos filtros' : 'registada ainda'}.</td></tr>`;
   for (const x of F) {
     const [s, c] = situ(x.g, x.a), key = x.a.id;
-    h += `<tr class="x" data-k="${esc(key)}"><td>${esc(x.a.data)} ${esc(x.a.ini)}–${esc(x.a.fim)}</td><td>${esc(x.p.profile.nome)}<br><small style="color:var(--mute)">${esc(G[x.g]?.n || '')}</small></td><td>${esc(x.a.titulo)}<br><small style="color:var(--mute)">${esc(x.a.tipo)}</small></td><td>${esc(x.a.local)}<br><small style="color:var(--mute)">${esc([x.a.dist, x.a.prov].filter(Boolean).join(', '))}</small></td><td><span class="chip ${c}">${esc(s)}</span></td><td class="num">${x.a.estado === 'Realizada' ? fmt(reach(x.g, x.a)) : '–'}</td><td>${(x.a.ev || []).length}</td><td>${esc(x.v.estado || 'Por validar')}</td></tr>`;
+    h += `<tr class="x" data-k="${esc(key)}"><td>${esc(x.a.data)} ${esc(x.a.ini)}–${esc(x.a.fim)}</td><td>${esc(x.p.profile.nome)}<br><small style="color:var(--mute)">${esc(G[x.g]?.n || '')}</small></td><td>${esc(x.a.titulo)}<br><small style="color:var(--mute)">${esc(x.a.tipo)}</small></td><td>${esc(x.a.local)}<br><small style="color:var(--mute)">${esc([x.a.dist, x.a.prov].filter(Boolean).join(', '))}</small></td><td><span class="chip ${c}">${esc(s)}</span></td><td class="num">${x.a.estado === 'Realizada' ? fmt(reach(x.g, x.a)) : '–'}</td><td>${(x.a.ev || []).length}</td><td>${esc(x.v.estado || 'Por validar')}${koboBadge(x.a)}</td></tr>`;
     if (open === key) h += `<tr class="det"><td colspan="8">${detail(x)}</td></tr>`;
   }
   $('#a-tab').innerHTML = h + '</tbody>';
@@ -381,7 +404,7 @@ async function koboInit() {
     if (!d.configurado) { $('#k-f').innerHTML = '<option value="">—</option>'; msg.textContent = 'O Kobo ainda não está ligado. Na Vercel, adicione a variável KOBO_TOKEN (e KOBO_SERVER, se usar o servidor europeu) e volte a publicar.'; return; }
     if (!d.forms.length) { $('#k-f').innerHTML = '<option value="">—</option>'; msg.textContent = 'Ligado a ' + d.servidor + ', mas a conta não tem formulários.'; return; }
     $('#k-f').innerHTML = d.forms.map(f => `<option value="${esc(f.uid)}"${f.uid === d.padrao ? ' selected' : ''}>${esc(f.nome)} (${fmt(f.n)} submissões${f.publicado ? '' : ', não publicado'})</option>`).join('');
-    msg.textContent = 'Ligado a ' + d.servidor + '. Escolha o formulário e carregue em «Ver dados».';
+    msg.textContent = 'Ligado a ' + d.servidor + '. Escolha o formulário e carregue em «Ver dados».'; koboSyncUI();
     if (d.padrao && d.forms.some(f => f.uid === d.padrao)) koboLoad();
   } catch (e) { koboOk = false; msg.textContent = e.message; }
 }
