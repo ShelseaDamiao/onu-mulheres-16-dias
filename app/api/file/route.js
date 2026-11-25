@@ -17,7 +17,7 @@ export async function GET(req) {
   return new Response(r.stream, {
     headers: {
       'content-type': r.blob?.contentType || 'application/octet-stream',
-      'content-disposition': `inline; filename="${nome}"`,
+      'content-disposition': `${new URL(req.url).searchParams.get('dl') ? 'attachment' : 'inline'}; filename="${nome}"`,
       'cache-control': 'private, max-age=3600',
       'x-content-type-options': 'nosniff',
     },
