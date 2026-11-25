@@ -2,9 +2,11 @@ import { del } from '@vercel/blob';
 import { sql, ensure } from '@/lib/db';
 import { getSession } from '@/lib/auth';
 import { ok, fail, cleanActivity } from '@/lib/util';
+import { after } from 'next/server';
+import { syncActivity, koboApagar } from '@/lib/koboSync';
 
 async function owner(id) {
-  const [r] = await sql()`SELECT participant_id, dados FROM activities WHERE id = ${id}`;
+  const [r] = await sql()`SELECT participant_id, dados, kobo_iid FROM activities WHERE id = ${id}`;
   return r;
 }
 
@@ -23,6 +25,7 @@ export async function PUT(req, { params }) {
   const json = JSON.stringify(d);
   if (ex) await sql()`UPDATE activities SET dados = ${json}::jsonb, actualizado = now() WHERE id = ${id}`;
   else await sql()`INSERT INTO activities (id, participant_id, dados) VALUES (${id}, ${s.pid}, ${json}::jsonb)`;
+  after(() => syncActivity(id).catch(() => {}));
   return ok({ ok: true });
 }
 
@@ -37,5 +40,6 @@ export async function DELETE(req, { params }) {
   const urls = (ex.dados?.ev || []).map(e => e.url).filter(Boolean);
   await sql()`DELETE FROM activities WHERE id = ${id}`;
   if (urls.length) await del(urls).catch(() => {});
+  if (ex.kobo_iid) after(() => koboApagar(ex.kobo_iid).catch(() => {}));
   return ok({ ok: true });
 }
