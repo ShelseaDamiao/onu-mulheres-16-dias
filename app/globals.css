@@ -132,3 +132,7 @@ tr.x{cursor:pointer}tr.x:hover{background:var(--panel)}
 #lb .lb-nav{background:rgba(255,255,255,.12);border:0;color:#fff;font-size:34px;width:48px;height:72px;border-radius:10px;cursor:pointer;flex:none}
 #lb .lb-nav:hover{background:rgba(255,255,255,.24)}
 @media (max-width:640px){#lb .lb-nav{display:none}#lb .lb-top a{padding:5px 8px;font-size:13px}}
+
+/* Estado do envio para o Kobo */
+.kb{font-weight:600}.kb-ok{color:var(--ok)}.kb-erro{color:var(--bad)}.kb-pendente{color:var(--warn)}
+#k-sync{margin-left:8px}
