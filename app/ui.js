@@ -48,6 +48,75 @@ const sortActs = l => [...l].sort((x, y) => ((x.data || '9') + (x.ini || '')).lo
 const telFmt = t => { const d = String(t || '').replace(/\D/g, ''); return /^2588\d{8}$/.test(d) ? '+258 ' + d.slice(3, 5) + ' ' + d.slice(5, 8) + ' ' + d.slice(8) : (t || ''); };
 const waLink = t => { const d = String(t || '').replace(/\D/g, ''); return d.length >= 9 ? `<a class="wa" href="https://wa.me/${esc(d)}" target="_blank" rel="noopener">WhatsApp ${esc(telFmt(d))}</a>` : ''; };
 const contactos = p => [`Tel. ${esc(telFmt(p.cont))}`, p.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : '', waLink(p.wa)].filter(Boolean).join('<br>');
+// Evidências: miniaturas (foto, vídeo, áudio, PDF) e visualizador em ecrã inteiro.
+const evKind = t => { t = String(t || '').toLowerCase(); return /^image\/(heic|heif)/.test(t) ? 'heic' : /^image\//.test(t) ? 'img' : /^video\//.test(t) ? 'video' : /^audio\//.test(t) ? 'audio' : /pdf/.test(t) ? 'pdf' : 'doc'; };
+const EV_ICON = { video: '▶ Vídeo', audio: '♪ Áudio', pdf: 'PDF', heic: 'Foto (HEIC)', doc: 'Ficheiro' };
+function thumbInner(t, src, alt = '') {
+  const k = evKind(t);
+  if (k === 'img') return `<img src="${src}" alt="${esc(alt)}" loading="lazy">`;
+  if (k === 'video') return `<video src="${src}#t=0.5" preload="metadata" muted playsinline></video><span class="play">▶</span>`;
+  return `<span class="ico ico-${k}">${esc(EV_ICON[k])}</span>`;
+}
+function evLink(e) {
+  const src = safeHref(e.url), cap = [EVK[e.k] || e.k, e.nome].filter(Boolean).join(' · ');
+  return `<a class="th" href="${src}" target="_blank" rel="noopener" data-lb data-t="${esc(e.type)}" data-cap="${esc(cap)}">${thumbInner(e.type, src, EVK[e.k] || '')}</a>`;
+}
+// Faixa de miniaturas no cartão da actividade (as restantes ficam acessíveis no visualizador).
+function evStrip(evs, max = 6) {
+  if (!evs?.length) return '';
+  return `<div class="evs mini">${evs.map((e, i) => `<div class="ev${i >= max ? ' hide' : ''}">${evLink(e)}</div>`).join('')}${evs.length > max ? `<button type="button" class="more" data-more="${max}" aria-label="Ver mais evidências">+${evs.length - max}</button>` : ''}</div>`;
+}
+// Anexos das submissões do Kobo (abertos através do servidor, que guarda o token).
+const koboHref = (a, small) => esc('/api/admin/kobo/file?u=' + encodeURIComponent(small && a.s ? a.s : a.u) + '&n=' + encodeURIComponent(a.n || ''));
+const koboAnx = l => `<td>${l?.length ? `<div class="evs kx">${l.map(a => `<div class="ev"><a class="th" href="${koboHref(a)}" target="_blank" rel="noopener" data-lb data-t="${esc(a.t)}" data-cap="${esc(a.n)}">${thumbInner(a.t, koboHref(a, true), a.n)}</a></div>`).join('')}</div>` : ''}</td>`;
+
+let lb = null;
+function lbOpen(box, i) {
+  const items = [...box.querySelectorAll('a[data-lb]')].map(a => ({ href: a.getAttribute('href'), t: a.dataset.t || '', cap: a.dataset.cap || '' }));
+  if (!items.length) return;
+  if (!lb) {
+    lb = document.createElement('div'); lb.id = 'lb';
+    lb.setAttribute('role', 'dialog'); lb.setAttribute('aria-modal', 'true'); lb.setAttribute('aria-label', 'Evidência');
+    lb.innerHTML = '<div class="lb-top"><span class="lb-cap"></span><span class="lb-n"></span><a class="lb-dl" rel="noopener">Descarregar</a><a class="lb-new" target="_blank" rel="noopener">Abrir noutro separador</a><button type="button" class="lb-x" aria-label="Fechar">✕</button></div><div class="lb-main"><button type="button" class="lb-nav lb-prev" aria-label="Anterior">‹</button><div class="lb-body"></div><button type="button" class="lb-nav lb-next" aria-label="Seguinte">›</button></div>';
+    document.body.appendChild(lb);
+    lb.addEventListener('click', e => {
+      if (e.target.closest('.lb-x') || e.target.classList.contains('lb-body') || e.target.classList.contains('lb-main')) return lbClose();
+      if (e.target.closest('.lb-prev')) lbGo(-1);
+      if (e.target.closest('.lb-next')) lbGo(1);
+    });
+    window.addEventListener('keydown', e => {
+      if (!lb.classList.contains('on')) return;
+      if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); lbClose(); }
+      else if (e.key === 'ArrowLeft') lbGo(-1);
+      else if (e.key === 'ArrowRight') lbGo(1);
+    }, true);
+    let x0 = null;
+    lb.addEventListener('touchstart', e => { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+    lb.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 60) lbGo(dx < 0 ? 1 : -1); });
+  }
+  lb.items = items; lb.i = Math.max(0, Math.min(i || 0, items.length - 1));
+  lb.classList.add('on'); lbShow();
+}
+function lbShow() {
+  const it = lb.items[lb.i], k = evKind(it.t), src = esc(it.href), body = lb.querySelector('.lb-body');
+  const semVista = m => `<div class="lb-doc"><p>${esc(m)}</p><a class="btn pri" href="${src}${it.href.includes('?') ? '&amp;' : '?'}dl=1">Descarregar</a></div>`;
+  body.innerHTML = k === 'img' || k === 'heic' ? `<img src="${src}" alt="${esc(it.cap)}">`
+    : k === 'video' ? `<video src="${src}" controls autoplay playsinline></video>`
+    : k === 'audio' ? `<div class="lb-aud"><span>♪</span><audio src="${src}" controls autoplay></audio></div>`
+    : k === 'pdf' ? `<iframe src="${src}" title="${esc(it.cap)}"></iframe>`
+    : semVista('Este tipo de ficheiro não pode ser mostrado aqui.');
+  const im = body.querySelector('img');
+  if (im) im.onerror = () => { body.innerHTML = semVista(k === 'heic' ? 'Este navegador não mostra fotos HEIC (iPhone). Descarregue o ficheiro para o ver.' : 'Não foi possível mostrar esta imagem.'); };
+  const v = body.querySelector('video');
+  if (v) v.onerror = () => { body.innerHTML = semVista('Não foi possível reproduzir este vídeo aqui.'); };
+  lb.querySelector('.lb-cap').textContent = it.cap;
+  lb.querySelector('.lb-n').textContent = lb.items.length > 1 ? `${lb.i + 1} de ${lb.items.length}` : '';
+  lb.querySelector('.lb-dl').href = it.href + (it.href.includes('?') ? '&' : '?') + 'dl=1';
+  lb.querySelector('.lb-new').href = it.href;
+  lb.querySelectorAll('.lb-nav').forEach(b => b.classList.toggle('hide', lb.items.length < 2));
+}
+function lbGo(d) { if (!lb?.items?.length) return; lb.i = (lb.i + d + lb.items.length) % lb.items.length; lbShow(); }
+function lbClose() { lb.classList.remove('on'); lb.querySelector('.lb-body').innerHTML = ''; }
 const safeHref = u => /^https:\/\//.test(u) ? esc('/api/file?u=' + encodeURIComponent(u)) : '#';
 
 async function api(path, { method = 'GET', body } = {}) {
@@ -112,7 +181,7 @@ function render() {
      <div class="m">${esc(a.tipo)} · ${esc(a.local)}${a.dist ? ', ' + esc(a.dist) : ''} · ${esc(a.prov)}</div>
      <div class="chips"><span class="chip ${c}">${esc(s)}</span><span class="chip c-plan">${(a.ev || []).length} evidência(s)</span>${v.estado && v.estado !== 'Por validar' ? `<span class="chip ${v.estado === 'Validada' ? 'c-ok' : 'c-blue'}">ONU Mulheres: ${esc(v.estado)}</span>` : ''}</div>
      ${v.nota ? `<div class="note" style="margin:6px 0"><b>Comentário da ONU Mulheres:</b> ${esc(v.nota)}</div>` : ''}
-     <div class="row"><button class="btn sm pri" data-rep="${esc(a.id)}">Relatar e evidências</button><button class="btn sm" data-ed="${esc(a.id)}">Editar plano</button></div>
+     ${evStrip(a.ev)}<div class="row"><button class="btn sm pri" data-rep="${esc(a.id)}">Relatar e evidências</button><button class="btn sm" data-ed="${esc(a.id)}">Editar plano</button></div>
     </div></div>`;
   }
   $('#me-list').innerHTML = h;
@@ -204,7 +273,7 @@ function repDlg(id) {
     $('#q-req').innerHTML = reqs(g, a).map(([l, ok]) => `<li class="${ok ? 'y' : ''}">${esc(l)}</li>`).join('');
     $('#q-evs').innerHTML = a.ev.length ? a.ev.map((e, i) => {
       const img = /^image\//.test(e.type || ''), src = safeHref(e.url);
-      return `<div class="ev"><a class="th" href="${src}" target="_blank" rel="noopener">${img ? `<img src="${src}" alt="${esc(EVK[e.k] || '')}" loading="lazy">` : esc((e.type || '').split('/')[1] || 'ficheiro').toUpperCase()}</a><div class="cap"><span>${esc(EVK[e.k] || e.k)}</span><button type="button" data-rm="${i}">Remover</button></div></div>`;
+      return `<div class="ev">${evLink(e)}<div class="cap"><span>${esc(EVK[e.k] || e.k)}</span><button type="button" data-rm="${i}">Remover</button></div></div>`;
     }).join('') : '<span style="color:var(--mute)">Ainda sem ficheiros.</span>';
   };
   drawEv();
@@ -289,7 +358,7 @@ function detail(x) {
     : g === 'B' ? `Órgão: ${esc(r.meio)} · Emissão: ${esc(r.emi)} · Audiência ${fmt(r.aud)} · Convidados ${fmt(r.conv)}`
       : `Visualizações ${fmt(r.views)} · Alcance ${fmt(r.alc)} · Interacções ${fmt(r.int)} · Partilhas ${fmt(r.part)}`;
   const ln = links(a).map(u => /^https:\/\//.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>` : esc(u)).join('<br>');
-  const ev = (a.ev || []).map(e => { const src = safeHref(e.url), img = /^image\//.test(e.type || ''); return `<div class="ev"><a class="th" href="${src}" target="_blank" rel="noopener">${img ? `<img src="${src}" alt="" loading="lazy">` : esc((e.type || '').split('/')[1] || 'ficheiro').toUpperCase()}</a><div class="cap"><span>${esc(EVK[e.k] || e.k)}</span></div></div>`; }).join('');
+  const ev = (a.ev || []).map(e => { const src = safeHref(e.url), img = /^image\//.test(e.type || ''); return `<div class="ev">${evLink(e)}<div class="cap"><span>${esc(EVK[e.k] || e.k)}</span></div></div>`; }).join('');
   return `<div style="display:grid;gap:8px">
    <div><b>Contactos:</b> ${contactos(x.p.profile).replace(/<br>/g, ' · ')} · <b>Público-alvo:</b> ${esc(a.publico)} · <b>Esperado:</b> ${fmt(a.esperado)}${a.parc ? ' · <b>Parceiros:</b> ' + esc(a.parc) : ''}</div>
    <div><b>Resultados:</b> ${rr}</div>
@@ -323,9 +392,9 @@ async function koboLoad() {
     const d = await api('/api/admin/kobo?f=' + encodeURIComponent(f));
     const csv = $('#k-csv'); csv.href = '/api/admin/kobo?csv=1&f=' + encodeURIComponent(f); csv.classList.remove('hide');
     msg.textContent = `${fmt(d.total)} submissões.` + (d.total > d.rows.length ? ` A tabela mostra as ${d.rows.length} mais recentes; o CSV tem todas.` : '');
-    const cols = d.cols.slice(0, 14);
-    let h = `<thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>`;
-    for (const r of d.rows) h += `<tr>${cols.map(c => `<td>${esc(c === 'Submetido em' && r[c] ? String(r[c]).replace('T', ' ').slice(0, 16) : r[c])}</td>`).join('')}</tr>`;
+    const cols = d.cols.slice(0, 14), anx = d.anexos || [], temAnx = anx.some(x => x && x.length);
+    let h = `<thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}${temAnx ? '<th>Fotos / anexos</th>' : ''}</tr></thead><tbody>`;
+    for (const [ri, r] of d.rows.entries()) h += `<tr>${cols.map(c => `<td>${esc(c === 'Submetido em' && r[c] ? String(r[c]).replace('T', ' ').slice(0, 16) : r[c])}</td>`).join('')}${temAnx ? koboAnx(anx[ri]) : ''}</tr>`;
     if (!d.rows.length) h += `<tr><td colspan="${cols.length || 1}" style="color:var(--mute);padding:24px 8px">Ainda não há submissões.</td></tr>`;
     $('#k-tab').innerHTML = h + '</tbody>';
   } catch (e) { msg.textContent = e.message; }
@@ -461,6 +530,22 @@ function pdfPainel(tipo) {
 /* ---------- arranque ---------- */
 export function start() {
   if (start.done) return; start.done = true;
+  // Evidências: abrir no visualizador em vez de um novo separador.
+  document.addEventListener('click', e => {
+    if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const a = e.target.closest('a[data-lb]'), m = e.target.closest('[data-more]');
+    if (!a && !m) return;
+    const box = (a || m).closest('.evs'); if (!box) return;
+    e.preventDefault(); e.stopPropagation();
+    lbOpen(box, a ? [...box.querySelectorAll('a[data-lb]')].indexOf(a) : Number(m.dataset.more));
+  }, true);
+  // Miniatura que não carrega (ex.: formato não suportado): mostra o tipo de ficheiro.
+  document.addEventListener('error', e => {
+    const t = e.target;
+    if (!(t instanceof HTMLElement) || !t.matches('a.th img, a.th video')) return;
+    const s = document.createElement('span'); s.className = 'ico'; s.textContent = t.tagName === 'VIDEO' ? '▶ Vídeo' : 'Imagem';
+    t.parentElement.querySelector('.play')?.remove(); t.replaceWith(s);
+  }, true);
   // Em ecrãs pequenos, cada célula das tabelas mostra o nome da coluna.
   new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document.body, { childList: true, subtree: true });
   const grp = opts(Object.keys(G).map(k => [k, G[k].n]), '', 'Escolha o seu grupo');
