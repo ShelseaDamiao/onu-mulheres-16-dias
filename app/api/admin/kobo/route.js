@@ -19,7 +19,7 @@ export async function GET(req) {
   try {
     if (!f) {
       const forms = await koboForms();
-      return ok({ configurado: true, servidor: server, padrao: (process.env.KOBO_FORM || '').trim(), forms });
+      return ok({ configurado: true, servidor: server, padrao: (process.env.KOBO_FORM || process.env.KOBO_SYNC_FORM || 'aoKXQn95Jq8ythxjATfnPn').trim(), forms });
     }
     const raw = await koboData(f), rows = raw.map(flat);
     const cols = columns(rows);
