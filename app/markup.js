@@ -1,7 +1,7 @@
 // Estrutura fixa da página. O conteúdo dinâmico é preenchido por app/ui.js.
 export const MARKUP = `
 <header class="band"><div class="wrap">
-  <div class="brand"><span class="logo"><img id="logo" src="/logo-onu-mulheres.png" alt="ONU Mulheres — Para todas as mulheres e raparigas"></span><span class="camp">16 Dias de Activismo 2026</span></div>
+  <div class="brand"><span class="logo"><img id="logo" src="/logo-onu-mulheres.png" alt="ONU Mulheres — Para todas as mulheres e raparigas"></span><span class="camp">16 Dias de Activismo 2026</span><span class="sp"></span><button type="button" id="b-adm" class="team-btn hide" aria-controls="f-adm" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Z"/></svg>Painel da equipa ONU Mulheres</button></div>
   <h1>Planificação e Reporte</h1>
   <p class="sub">Planifique cada actividade, relate o que aconteceu e carregue as evidências. 25 de Novembro a 10 de Dezembro de 2026 · Plano até 27 de Novembro · Relatos e evidências até 12 de Dezembro · ONU Mulheres Moçambique.</p>
   <div class="tabs" role="tablist">
@@ -16,6 +16,12 @@ export const MARKUP = `
   <div id="status" class="note">A carregar…</div>
 
   <section id="v-login" class="hide">
+    <form id="f-adm" class="card team-card hide">
+      <h2>Painel da equipa ONU Mulheres</h2>
+      <p style="color:var(--mute);margin:6px 0 0">Acesso reservado à equipa da ONU Mulheres e parceiros que acompanham as actividades.</p>
+      <label for="a-pw">Senha da equipa</label><input id="a-pw" type="password" autocomplete="current-password" required>
+      <div class="row" style="margin-top:12px"><button class="btn pri">Entrar no painel</button><button type="button" class="btn" id="a-x">Cancelar</button></div>
+    </form>
     <div class="login">
       <div class="card">
         <h2>Entrar</h2>
@@ -49,11 +55,6 @@ export const MARKUP = `
         </form>
       </div>
     </div>
-    <button class="linkbtn" id="b-adm">Acesso da equipa ONU Mulheres</button>
-    <form id="f-adm" class="card hide" style="max-width:420px;margin-top:8px">
-      <label for="a-pw">Senha da equipa</label><input id="a-pw" type="password" autocomplete="current-password" required>
-      <div style="margin-top:12px"><button class="btn pri">Entrar no painel</button></div>
-    </form>
   </section>
 
   <section id="v-reg" class="hide">

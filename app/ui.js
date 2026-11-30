@@ -203,6 +203,8 @@ function show(v) {
   $('#tab-mine').setAttribute('aria-selected', v !== 'v-admin');
   $('#tab-admin').setAttribute('aria-selected', v === 'v-admin');
   $('#b-out').classList.toggle('hide', !role);
+  $('#b-adm').classList.toggle('hide', !!role);
+  if (role) $('#f-adm').classList.add('hide');
 }
 function render() {
   if (!role) { show('v-login'); return; }
@@ -869,7 +871,9 @@ export function start() {
   });
   const waSync = () => { const same = $('#n-wa-same').checked; $('#n-wa').disabled = same; $('#n-wa').required = !same; if (same) $('#n-wa').value = $('#n-cont').value; };
   $('#n-wa-same').addEventListener('change', waSync); $('#n-cont').addEventListener('input', waSync); waSync();
-  $('#b-adm').onclick = () => $('#f-adm').classList.toggle('hide');
+  const admForm = on => { $('#f-adm').classList.toggle('hide', !on); $('#b-adm').setAttribute('aria-expanded', on); if (on) { $('#f-adm').scrollIntoView({ behavior: 'smooth', block: 'start' }); $('#a-pw').focus({ preventScroll: true }); } };
+  $('#b-adm').onclick = () => { if (role) return; admForm($('#f-adm').classList.contains('hide')); };
+  $('#a-x').onclick = () => admForm(false);
   $('#f-adm').addEventListener('submit', async e => {
     e.preventDefault();
     try { await api('/api/auth/admin', { method: 'POST', body: { password: $('#a-pw').value } }); $('#a-pw').value = ''; await load(); }
