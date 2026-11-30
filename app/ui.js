@@ -3,9 +3,9 @@ import { upload } from '@vercel/blob/client';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const G = {
-  A: { n: 'Activista / Líder comunitário sentinela', types: ['Sessão em mercado', 'Sessão em universidade / escola', 'Sessão em paragem de chapa / terminal', 'Roda de conversa comunitária', 'Sessão em igreja / mesquita'], req: 'Lista de presença assinada + fotografias' },
-  B: { n: 'Jornalista / Comunicador', types: ['Programa de rádio', 'Debate (rádio, TV ou presencial)', 'Vídeo / reportagem', 'Artigo / peça escrita', 'Cobertura de evento'], req: 'Link ou ficheiro da peça (áudio/vídeo/PDF) + pelo menos 1 fotografia + audiência estimada' },
-  C: { n: 'Influenciador(a) digital', types: ['Amplificação de Orange Talk', 'Publicação própria (vídeo / reel)', 'Live / transmissão', 'Série de stories / publicações', 'Participação em evento'], req: 'Link de cada publicação + pelo menos 1 captura de ecrã com métricas' },
+  A: { n: 'Mobilização comunitária (activista / líder sentinela)', types: ['Sessão interpessoal no bairro / comunidade', 'Roda de conversa comunitária', 'Sessão em mercado', 'Sessão em paragem de chapa / terminal', 'Acção em feira ou outro local de aglomeração', 'Sessão em universidade / escola', 'Sessão em igreja / mesquita', 'Distribuição de materiais informativos', 'Podcast / conversa gravada', 'Mobilização para evento da campanha'] },
+  B: { n: 'Jornalista / Comunicador(a)', types: ['Programa de rádio', 'Debate (rádio, TV ou presencial)', 'Debate nas redes sociais / plataformas digitais', 'Live / podcast / entrevista', 'Programa temático de TV', 'Vídeo / reportagem', 'Artigo / peça escrita', 'Divulgação e amplificação de evento ou mensagem', 'Cobertura de evento', 'Participação em acção comunitária'] },
+  C: { n: 'Influenciador(a) digital / criador(a) de conteúdos', types: ['Publicação própria (vídeo / reel)', 'Live / transmissão', 'Série de stories / publicações', 'Participação em Orange Talk', 'Amplificação de Orange Talk', 'Participação em evento', 'Participação em sessão comunitária', 'Podcast / conversa digital'] },
 };
 const OUTRO = '__outro'; // opção "Outro tipo" na lista de tipos de actividade
 const PROV = ['Cidade de Maputo', 'Maputo Província', 'Gaza', 'Inhambane', 'Sofala', 'Manica', 'Tete', 'Zambézia', 'Nampula', 'Cabo Delgado', 'Niassa', 'Nacional / Online'];
@@ -25,7 +25,7 @@ const marcadas = new Set(); // actividades seleccionadas para validar em grupo
 // Validação: ícones, cores e frases rápidas para o comentário.
 const VMETA = { 'Por validar': ['○', 'vs-pend'], 'Validada': ['✓', 'vs-ok'], 'Pedido de esclarecimento': ['?', 'vs-q'], 'Não aceite': ['✕', 'vs-no'] };
 const VCURTO = { 'Por validar': 'Por validar', 'Validada': 'Validada', 'Pedido de esclarecimento': 'Esclarecimento', 'Não aceite': 'Não aceite' };
-const FRASES = ['Falta a lista de presença.', 'Faltam fotografias da actividade.', 'As fotografias não estão nítidas.', 'O relato está incompleto.', 'Faltam os números de participantes.', 'Falta o link da publicação ou da peça.', 'Obrigada, bom trabalho!'];
+const FRASES = ['Faltam fotografias ou lista de presença.', 'Confirme o consentimento para as fotografias.', 'O guião deve ser validado antes da divulgação.', 'As fotografias não estão nítidas.', 'O relato está incompleto.', 'Faltam os números de participantes.', 'Falta o link da publicação ou da peça.', 'Obrigada, bom trabalho!'];
 const valEst = x => x.v.estado || 'Por validar';
 
 const opts = (arr, sel, blank) => (blank ? `<option value="">${esc(blank)}</option>` : '') + arr.map(v => { const [k, l] = Array.isArray(v) ? v : [v, v]; return `<option value="${esc(k)}"${k === sel ? ' selected' : ''}>${esc(l)}</option>`; }).join('');
@@ -42,12 +42,12 @@ function dlabel(d) { if (!d) return 'Sem data'; const x = new Date(d + 'T12:00:0
 const links = a => String(a.r?.links || '').split(/\s+/).filter(x => /^https?:\/\//.test(x));
 const cnt = (a, k) => (a.ev || []).filter(e => e.k === k).length;
 function reqs(g, a) {
-  if (g === 'A') return [['Lista de presença', cnt(a, 'lista') >= 1], ['Fotografias (' + cnt(a, 'foto') + ')', cnt(a, 'foto') >= 1], ['Relato preenchido', !!a.r?.desc]];
-  if (g === 'B') return [['Link ou ficheiro da peça', links(a).length + cnt(a, 'media') >= 1], ['1 fotografia', cnt(a, 'foto') >= 1], ['Audiência estimada', num(a.r?.aud) > 0], ['Relato preenchido', !!a.r?.desc]];
+  if (g === 'A') return [['Pessoas alcançadas', reach('A', a) > 0], ['Fotografia ou lista de presença', cnt(a, 'foto') + cnt(a, 'lista') >= 1], ['Relato preenchido', !!a.r?.desc]];
+  if (g === 'B') return [['Link ou ficheiro da peça', links(a).length + cnt(a, 'media') >= 1], ['Audiência ou alcance', reach('B', a) > 0], ['Relato preenchido', !!a.r?.desc]];
   return [['Link da publicação', links(a).length >= 1], ['Captura de métricas', cnt(a, 'captura') >= 1], ['Relato preenchido', !!a.r?.desc]];
 }
 const complete = (g, a) => reqs(g, a).every(x => x[1]);
-function reach(g, a) { const r = a.r || {}; if (g === 'A') return num(r.m) + num(r.h) + num(r.rp) + num(r.ro); if (g === 'B') return num(r.aud); return num(r.views); }
+function reach(g, a) { const r = a.r || {}; if (g === 'A') return num(r.m) + num(r.h) + num(r.rp) + num(r.ro); if (g === 'B') return num(r.aud) || num(r.views); return num(r.views); }
 const today = () => new Date().toISOString().slice(0, 10);
 function situ(g, a) {
   const e = a.estado || 'Planificada';
@@ -246,7 +246,7 @@ function planDlg(id) {
    <label for="p-tipo">Tipo de actividade</label><select id="p-tipo" required>${opts(G[g].types, outroTipo ? OUTRO : a.tipo, 'Escolha o tipo')}<option value="${OUTRO}"${outroTipo ? ' selected' : ''}>Outro tipo (escreva qual)</option></select>
    <div id="p-tipo-o-box"${outroTipo ? '' : ' class="hide"'}><label for="p-tipo-o">Qual é o tipo de actividade?</label><input id="p-tipo-o" maxlength="100" value="${esc(outroTipo ? a.tipo : '')}" placeholder="Ex.: Marcha comunitária, teatro, feira de saúde…"></div>
    <label for="p-tit">Título / tema <small>(ex.: “Diálogo sobre denúncia de VBG com vendedoras do Mercado Xipamanine”)</small></label><input id="p-tit" value="${esc(a.titulo)}" required>
-   <label for="p-loc">${g === 'C' ? 'Plataforma(s) / local' : g === 'B' ? 'Órgão de comunicação / local' : 'Local exacto'}</label><input id="p-loc" value="${esc(a.local)}" required placeholder="${g === 'C' ? 'Instagram, TikTok…' : g === 'B' ? 'Rádio…, TV…' : 'Mercado…, Universidade…, Paragem…'}">
+   <label for="p-loc">${g === 'C' ? 'Plataforma(s) / local' : g === 'B' ? 'Órgão, plataforma ou local' : 'Local exacto'}</label><input id="p-loc" value="${esc(a.local)}" required placeholder="${g === 'C' ? 'Instagram, TikTok, Facebook…' : g === 'B' ? 'Rádio…, TV…, página…' : 'Bairro…, Mercado…, Escola…, Paragem…'}">
    <div class="g2">
     <div><label for="p-prov">Província</label><select id="p-prov" required>${opts(PROV, a.prov, 'Escolha')}</select></div>
     <div><label for="p-dist">Distrito / bairro</label><input id="p-dist" value="${esc(a.dist)}"></div>
@@ -260,7 +260,9 @@ function planDlg(id) {
     <div><label for="p-pub">Público-alvo</label><input id="p-pub" value="${esc(a.publico)}" placeholder="Ex.: vendedoras, estudantes, ouvintes"></div>
     <div><label for="p-esp">${g === 'A' ? 'Participantes esperados' : g === 'B' ? 'Audiência esperada' : 'Alcance esperado'}</label><input type="number" min="0" inputmode="numeric" id="p-esp" value="${esc(a.esperado)}"></div>
    </div>
+   <label for="p-prod">Produtos previstos <small>(ex.: 1 sessão com 40 pessoas, 2 reels, 1 programa de rádio)</small></label><input id="p-prod" value="${esc(a.prod)}" maxlength="300">
    <label for="p-parc">Parceiros / convidados <small>(opcional)</small></label><input id="p-parc" value="${esc(a.parc)}">
+   <label for="p-gui">Guião ou mensagens para validação da ONU Mulheres <small>(link ou texto, se aplicável; submeter antes da divulgação)</small></label><textarea id="p-gui" style="min-height:60px">${esc(a.guiao)}</textarea>
    <div class="foot">${id ? `<button type="button" class="btn del" id="p-del">Eliminar</button><span class="sp"></span>` : ''}<button type="button" class="btn" id="p-x">Cancelar</button><button class="btn pri">Gravar plano</button></div>
   </form>`);
   $('#p-x').onclick = closeDlg;
@@ -276,7 +278,7 @@ function planDlg(id) {
     e.preventDefault();
     const tipo = $('#p-tipo').value === OUTRO ? $('#p-tipo-o').value.replace(/\s+/g, ' ').trim() : $('#p-tipo').value;
     if (!tipo) return toast('Escreva qual é o tipo de actividade.', true);
-    const n = { ...a, id: a.id || nid(), tipo, titulo: $('#p-tit').value.trim(), local: $('#p-loc').value.trim(), prov: $('#p-prov').value, dist: $('#p-dist').value.trim(), data: $('#p-data').value, ini: $('#p-ini').value, fim: $('#p-fim').value, publico: $('#p-pub').value.trim(), esperado: num($('#p-esp').value), parc: $('#p-parc').value.trim(), estado: a.estado || 'Planificada' };
+    const n = { ...a, id: a.id || nid(), tipo, titulo: $('#p-tit').value.trim(), local: $('#p-loc').value.trim(), prov: $('#p-prov').value, dist: $('#p-dist').value.trim(), data: $('#p-data').value, ini: $('#p-ini').value, fim: $('#p-fim').value, publico: $('#p-pub').value.trim(), esperado: num($('#p-esp').value), parc: $('#p-parc').value.trim(), prod: $('#p-prod').value.trim(), guiao: $('#p-gui').value.trim(), estado: a.estado || 'Planificada' };
     if (n.fim && n.ini && n.fim <= n.ini) return toast('A hora de fim deve ser depois do início.', true);
     if (!n.criado) n.criado = new Date().toISOString();
     closeDlg(); saveAct(n, id ? 'Plano actualizado.' : 'Actividade planificada.');
@@ -287,17 +289,20 @@ function repDlg(id) {
   const g = mine.profile.grupo, a0 = (mine.acts || []).find(x => x.id === id); if (!a0) return;
   const a = JSON.parse(JSON.stringify(a0)); a.r = a.r || {}; a.ev = a.ev || []; const r = a.r;
   const nf = (k, l) => `<div><label for="q-${k}">${l}</label><input type="number" min="0" inputmode="numeric" id="q-${k}" value="${esc(r[k] ?? '')}"></div>`;
-  const reachF = g === 'A' ? `<fieldset><legend>Participantes alcançados</legend><div class="g4">${nf('m', 'Mulheres')}${nf('h', 'Homens')}${nf('rp', 'Raparigas')}${nf('ro', 'Rapazes')}</div><div class="g2">${nf('enc', 'Casos encaminhados <small>(sem dados pessoais)</small>')}${nf('mat', 'Materiais distribuídos')}</div></fieldset>`
-    : g === 'B' ? `<fieldset><legend>Emissão e audiência</legend><div class="g2"><div><label for="q-meio">Órgão / programa</label><input id="q-meio" value="${esc(r.meio)}"></div><div><label for="q-emi">Data e hora de emissão</label><input id="q-emi" value="${esc(r.emi)}" placeholder="Ex.: 28/11, 18h00"></div>${nf('aud', 'Audiência estimada')}${nf('conv', 'Convidados / oradores')}</div></fieldset>`
+  const reachF = g === 'A' ? `<fieldset><legend>Pessoas alcançadas <small>(estimativa por sexo e idade, quando possível)</small></legend><div class="g4">${nf('m', 'Mulheres (18+)')}${nf('h', 'Homens (18+)')}${nf('rp', 'Raparigas (&lt;18)')}${nf('ro', 'Rapazes (&lt;18)')}</div><div class="g2">${nf('enc', 'Pedidos de ajuda encaminhados <small>(sem dados pessoais)</small>')}${nf('mat', 'Materiais distribuídos')}</div></fieldset>`
+    : g === 'B' ? `<fieldset><legend>Emissão e audiência</legend><div class="g2"><div><label for="q-meio">Órgão / programa / canal</label><input id="q-meio" value="${esc(r.meio)}"></div><div><label for="q-emi">Data e hora de emissão</label><input id="q-emi" value="${esc(r.emi)}" placeholder="Ex.: 28/11, 18h00"></div>${nf('aud', 'Audiência estimada')}${nf('conv', 'Convidados / oradores')}</div><p style="margin:10px 0 0;color:var(--mute)">Se foi publicado online:</p><div class="g4">${nf('views', 'Visualizações')}${nf('alc', 'Alcance')}${nf('int', 'Interacções')}${nf('part', 'Partilhas')}</div></fieldset>`
       : `<fieldset><legend>Métricas</legend><div class="g4">${nf('views', 'Visualizações')}${nf('alc', 'Alcance')}${nf('int', 'Interacções')}${nf('part', 'Partilhas')}</div></fieldset>`;
   openDlg(`<h2>Relato e evidências</h2><p style="margin:0;color:var(--mute)">${esc(a.titulo)} · ${esc(dlabel(a.data))}, ${esc(a.ini)}–${esc(a.fim)} · ${esc(a.local)}</p>
   <form id="f-rep">
    <label for="q-est">Situação</label><select id="q-est">${opts(EST, a.estado || 'Planificada')}</select>
    ${reachF}
-   <label for="q-desc">O que foi feito? <small>(actividade, mensagens abordadas, dinâmica)</small></label><textarea id="q-desc">${esc(r.desc)}</textarea>
-   <label for="q-qst">Principais questões e reacções do público</label><textarea id="q-qst">${esc(r.qst)}</textarea>
+   <label for="q-desc">O que foi feito? <small>(${g === 'A' ? 'temas discutidos, mensagens, dinâmica' : 'conteúdo, mensagens abordadas, formato'})</small></label><textarea id="q-desc">${esc(r.desc)}</textarea>
+   <label for="q-qst">${g === 'A' ? 'Perguntas frequentes e percepções da comunidade <small>(sem dados pessoais)</small>' : 'Reacções e perguntas do público'}</label><textarea id="q-qst">${esc(r.qst)}</textarea>
+   <label for="q-colab">${g === 'A' ? 'Influenciadores ou jornalistas envolvidos' : 'Acções comunitárias ou eventos apoiados'} <small>(se houver; breve descrição da colaboração)</small></label><input id="q-colab" value="${esc(r.colab)}" maxlength="500">
    <label for="q-lic">Desafios e lições aprendidas</label><textarea id="q-lic" style="min-height:70px">${esc(r.lic)}</textarea>
    <label for="q-links">Links <small>(publicações, gravações, artigos — um por linha)</small></label><textarea id="q-links" style="min-height:70px" placeholder="https://…">${esc(r.links)}</textarea>
+   <label class="chk"><input type="checkbox" id="q-cons"${r.cons ? ' checked' : ''}>Fotografias, gravações e testemunhos com consentimento informado, sem identificar sobreviventes nem crianças em situações sensíveis.</label>
+   ${g === 'A' ? '' : `<label class="chk"><input type="checkbox" id="q-valp"${r.valp ? ' checked' : ''}>O guião ou conteúdo com mensagens da campanha foi validado pela ONU Mulheres antes da divulgação.</label>`}
    <fieldset><legend>Evidências</legend>
     <ul class="req" id="q-req"></ul>
     <div class="g2"><div><label for="q-k">Tipo de evidência</label><select id="q-k">${opts(Object.entries(EVK), g === 'A' ? 'lista' : g === 'B' ? 'media' : 'captura')}</select></div>
@@ -312,6 +317,7 @@ function repDlg(id) {
     for (const k of ['m', 'h', 'rp', 'ro', 'enc', 'mat', 'aud', 'conv', 'views', 'alc', 'int', 'part']) if ($('#q-' + k)) r[k] = num($('#q-' + k).value);
     for (const k of ['meio', 'emi']) if ($('#q-' + k)) r[k] = $('#q-' + k).value.trim();
     r.desc = $('#q-desc').value.trim(); r.qst = $('#q-qst').value.trim(); r.lic = $('#q-lic').value.trim(); r.links = $('#q-links').value.trim();
+    r.colab = $('#q-colab').value.trim(); r.cons = $('#q-cons').checked; if ($('#q-valp')) r.valp = $('#q-valp').checked;
   };
   const commit = msg => { read(); a.reportado = new Date().toISOString(); return saveAct(JSON.parse(JSON.stringify(a)), msg); };
   const drawEv = () => {
@@ -323,7 +329,7 @@ function repDlg(id) {
     }).join('') : '<span style="color:var(--mute)">Ainda sem ficheiros.</span>';
   };
   drawEv();
-  $('#f-rep').addEventListener('input', e => { if (['q-links', 'q-desc', 'q-aud'].includes(e.target.id)) drawEv(); });
+  $('#f-rep').addEventListener('input', e => { if (['q-links', 'q-desc', 'q-aud', 'q-views', 'q-m', 'q-h', 'q-rp', 'q-ro'].includes(e.target.id)) drawEv(); });
   $('#q-evs').addEventListener('click', async e => {
     const b = e.target.closest('[data-rm]'); if (!b) return;
     if (!b.dataset.c) { b.dataset.c = 1; b.textContent = 'Confirmar'; return; }
@@ -573,15 +579,17 @@ function renderAdmin() {
 function detail(x) {
   const a = x.a, r = a.r || {}, g = x.g;
   const rr = g === 'A' ? `Mulheres ${fmt(r.m)} · Homens ${fmt(r.h)} · Raparigas ${fmt(r.rp)} · Rapazes ${fmt(r.ro)} · Casos encaminhados ${fmt(r.enc)} · Materiais ${fmt(r.mat)}`
-    : g === 'B' ? `Órgão: ${esc(r.meio)} · Emissão: ${esc(r.emi)} · Audiência ${fmt(r.aud)} · Convidados ${fmt(r.conv)}`
+    : g === 'B' ? `Órgão: ${esc(r.meio)} · Emissão: ${esc(r.emi)} · Audiência ${fmt(r.aud)} · Convidados ${fmt(r.conv)}${num(r.views) + num(r.alc) + num(r.int) + num(r.part) ? ` · Visualizações ${fmt(r.views)} · Alcance ${fmt(r.alc)} · Interacções ${fmt(r.int)} · Partilhas ${fmt(r.part)}` : ''}`
       : `Visualizações ${fmt(r.views)} · Alcance ${fmt(r.alc)} · Interacções ${fmt(r.int)} · Partilhas ${fmt(r.part)}`;
   const ln = links(a).map(u => /^https:\/\//.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>` : esc(u)).join('<br>');
   const ev = (a.ev || []).map(e => { const src = safeHref(e.url), img = /^image\//.test(e.type || ''); return `<div class="ev">${evLink(e)}<div class="cap"><span>${esc(EVK[e.k] || e.k)}</span></div></div>`; }).join('');
   return `<div style="display:grid;gap:8px">
-   <div><b>Contactos:</b> ${contactos(x.p.profile).replace(/<br>/g, ' · ')} · <b>Público-alvo:</b> ${esc(a.publico)} · <b>Esperado:</b> ${fmt(a.esperado)}${a.parc ? ' · <b>Parceiros:</b> ' + esc(a.parc) : ''}</div>
+   <div><b>Contactos:</b> ${contactos(x.p.profile).replace(/<br>/g, ' · ')} · <b>Público-alvo:</b> ${esc(a.publico)} · <b>Esperado:</b> ${fmt(a.esperado)}${a.parc ? ' · <b>Parceiros:</b> ' + esc(a.parc) : ''}${a.prod ? ' · <b>Produtos previstos:</b> ' + esc(a.prod) : ''}</div>
+   ${a.guiao ? `<div><b>Guião / mensagens para validação:</b> ${esc(a.guiao)}</div>` : ''}
    <div><b>Resultados:</b> ${rr}</div>
    <div><b>O que foi feito:</b> ${esc(r.desc) || '<i>sem relato</i>'}</div>
-   ${r.qst ? `<div><b>Questões do público:</b> ${esc(r.qst)}</div>` : ''}${r.lic ? `<div><b>Lições:</b> ${esc(r.lic)}</div>` : ''}
+   ${r.qst ? `<div><b>Questões do público:</b> ${esc(r.qst)}</div>` : ''}${r.lic ? `<div><b>Lições:</b> ${esc(r.lic)}</div>` : ''}${r.colab ? `<div><b>Colaboração:</b> ${esc(r.colab)}</div>` : ''}
+   ${a.estado === 'Realizada' ? `<div><b>Salvaguarda:</b> <span class="chip ${r.cons ? 'c-ok' : 'c-warn'}">${r.cons ? 'Consentimento confirmado' : 'Consentimento não confirmado'}</span>${g === 'A' ? '' : ` <span class="chip ${r.valp ? 'c-ok' : 'c-plan'}">${r.valp ? 'Conteúdo validado antes da divulgação' : 'Validação prévia não indicada'}</span>`}</div>` : ''}
    ${ln ? `<div><b>Links:</b><br>${ln}</div>` : ''}
    <div><b>Requisitos:</b> ${reqs(g, a).map(([l, o]) => `<span class="chip ${o ? 'c-ok' : 'c-warn'}">${esc(l)}</span>`).join(' ')}</div>
    ${ev ? `<div class="evs">${ev}</div>` : '<div style="color:var(--mute)">Sem ficheiros carregados.</div>'}
@@ -660,8 +668,8 @@ const txt = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 
 function resultados(g, a) {
   const r = a.r || {};
-  if (g === 'A') return `Mulheres ${fmt(r.m)} · Homens ${fmt(r.h)} · Raparigas ${fmt(r.rp)} · Rapazes ${fmt(r.ro)}\nTotal ${fmt(reach('A', a))} · Casos encaminhados ${fmt(r.enc)} · Materiais ${fmt(r.mat)}`;
-  if (g === 'B') return `Órgão: ${txt(r.meio) || '—'} · Emissão: ${txt(r.emi) || '—'}\nAudiência ${fmt(r.aud)} · Convidados ${fmt(r.conv)}`;
+  if (g === 'A') return `Mulheres ${fmt(r.m)} · Homens ${fmt(r.h)} · Raparigas ${fmt(r.rp)} · Rapazes ${fmt(r.ro)}\nTotal ${fmt(reach('A', a))} · Pedidos encaminhados ${fmt(r.enc)} · Materiais ${fmt(r.mat)}`;
+  if (g === 'B') return `Órgão: ${txt(r.meio) || '—'} · Emissão: ${txt(r.emi) || '—'}\nAudiência ${fmt(r.aud)} · Convidados ${fmt(r.conv)}${num(r.views) ? ` · Visualizações ${fmt(r.views)}` : ''}`;
   return `Visualizações ${fmt(r.views)} · Alcance ${fmt(r.alc)}\nInteracções ${fmt(r.int)} · Partilhas ${fmt(r.part)}`;
 }
 function evidTexto(a) {
@@ -698,7 +706,7 @@ async function gerarPDF(tipo, itens, ambito) {
     const soma = g => done.filter(x => x.p.grupo === g).reduce((s, x) => s + reach(g, x.a), 0);
     const resumo = tipo === 'plan'
       ? [['Actividades', fmt(usar.length)], ['Realizadas', fmt(done.length)], ['Planificadas', fmt(usar.filter(x => x.a.estado === 'Planificada').length)], ['Adiadas / canceladas', fmt(usar.filter(x => ['Adiada', 'Cancelada'].includes(x.a.estado)).length)]]
-      : [['Actividades realizadas', fmt(done.length)], ['Pessoas alcançadas (presencial)', fmt(soma('A'))], ['Audiência rádio / TV', fmt(soma('B'))], ['Visualizações digitais', fmt(soma('C'))], ['Casos encaminhados', fmt(done.reduce((s, x) => s + num(x.a.r?.enc), 0))], ['Com evidências completas', fmt(done.filter(x => complete(x.p.grupo, x.a)).length)]];
+      : [['Actividades realizadas', fmt(done.length)], ['Pessoas alcançadas (presencial)', fmt(soma('A'))], ['Audiência rádio / TV', fmt(soma('B'))], ['Visualizações digitais', fmt(soma('C'))], ['Pedidos de ajuda encaminhados', fmt(done.reduce((s, x) => s + num(x.a.r?.enc), 0))], ['Com evidências completas', fmt(done.filter(x => complete(x.p.grupo, x.a)).length)]];
     const bw = (W - 2 * M - (resumo.length - 1) * 3) / resumo.length;
     resumo.forEach(([l, v], i) => {
       const x = M + i * (bw + 3);

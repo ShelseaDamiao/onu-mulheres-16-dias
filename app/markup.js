@@ -3,7 +3,7 @@ export const MARKUP = `
 <header class="band"><div class="wrap">
   <div class="brand"><span class="logo"><img id="logo" src="/logo-onu-mulheres.png" alt="ONU Mulheres — Para todas as mulheres e raparigas"></span><span class="camp">16 Dias de Activismo 2026</span></div>
   <h1>Planificação e Reporte</h1>
-  <p class="sub">Planifique cada actividade, relate o que aconteceu e carregue as evidências. 25 de Novembro a 10 de Dezembro de 2026 · ONU Mulheres Moçambique.</p>
+  <p class="sub">Planifique cada actividade, relate o que aconteceu e carregue as evidências. 25 de Novembro a 10 de Dezembro de 2026 · Plano até 27 de Novembro · Relatos e evidências até 12 de Dezembro · ONU Mulheres Moçambique.</p>
   <div class="tabs" role="tablist">
     <button role="tab" id="tab-mine" aria-selected="true">As minhas actividades</button>
     <button role="tab" id="tab-admin" aria-selected="false" class="hide">Painel ONU Mulheres</button>

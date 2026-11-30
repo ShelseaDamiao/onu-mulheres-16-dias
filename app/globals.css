@@ -205,3 +205,4 @@ tr.x.marc td{background:var(--or-soft,#fdeee2)}
 @media(max-width:600px){.stack td.ck{padding-inline-start:0}.stack td.ck:before{content:none}}
 @keyframes flash{from{background:var(--or-soft,#fdeee2)}to{background:transparent}}
 tr.x.flash td{animation:flash 1.6s ease-out}
+#f-rep .chk{align-items:flex-start;margin-top:12px}#f-rep .chk input{margin-top:4px;flex:none;width:18px;height:18px}
