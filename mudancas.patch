@@ -1,0 +1,74 @@
+diff --git a/app/globals.css b/app/globals.css
+index 4eaf347..9b68cd2 100644
+--- a/app/globals.css
++++ b/app/globals.css
+@@ -217,3 +217,7 @@ fieldset.grp-f{padding:10px 14px}fieldset.grp-f .chk{margin:0}
+ .mbr-n{color:var(--mute);font-size:14px;padding:6px 2px}
+ .sec-h{font-size:20px;margin:28px 0 2px}.sec-p{color:var(--mute);margin:0 0 8px}
+ .act-grp{border-inline-start:3px solid #d9cdf3;padding-inline-start:10px}
++.team-btn{display:inline-flex;align-items:center;gap:8px;background:#fff;color:var(--or-ink);border:2px solid #fff;border-radius:999px;padding:10px 18px;min-height:46px;font:700 15px var(--ff);cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.12)}
++.team-btn:hover{background:var(--or-soft)}.team-btn[aria-expanded=true]{border-color:var(--or-ink)}.team-btn:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
++.team-card{max-width:460px;margin:0 0 20px;border-top:4px solid var(--or-btn)}
++@media(max-width:600px){.brand .sp{display:none}.team-btn{width:100%;justify-content:center}}
+diff --git a/app/markup.js b/app/markup.js
+index b37549d..f3327c8 100644
+--- a/app/markup.js
++++ b/app/markup.js
+@@ -1,7 +1,7 @@
+ // Estrutura fixa da página. O conteúdo dinâmico é preenchido por app/ui.js.
+ export const MARKUP = `
+ <header class="band"><div class="wrap">
+-  <div class="brand"><span class="logo"><img id="logo" src="/logo-onu-mulheres.png" alt="ONU Mulheres — Para todas as mulheres e raparigas"></span><span class="camp">16 Dias de Activismo 2026</span></div>
++  <div class="brand"><span class="logo"><img id="logo" src="/logo-onu-mulheres.png" alt="ONU Mulheres — Para todas as mulheres e raparigas"></span><span class="camp">16 Dias de Activismo 2026</span><span class="sp"></span><button type="button" id="b-adm" class="team-btn hide" aria-controls="f-adm" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Z"/></svg>Painel da equipa ONU Mulheres</button></div>
+   <h1>Planificação e Reporte</h1>
+   <p class="sub">Planifique cada actividade, relate o que aconteceu e carregue as evidências. 25 de Novembro a 10 de Dezembro de 2026 · Plano até 27 de Novembro · Relatos e evidências até 12 de Dezembro · ONU Mulheres Moçambique.</p>
+   <div class="tabs" role="tablist">
+@@ -16,6 +16,12 @@ export const MARKUP = `
+   <div id="status" class="note">A carregar…</div>
+ 
+   <section id="v-login" class="hide">
++    <form id="f-adm" class="card team-card hide">
++      <h2>Painel da equipa ONU Mulheres</h2>
++      <p style="color:var(--mute);margin:6px 0 0">Acesso reservado à equipa da ONU Mulheres e parceiros que acompanham as actividades.</p>
++      <label for="a-pw">Senha da equipa</label><input id="a-pw" type="password" autocomplete="current-password" required>
++      <div class="row" style="margin-top:12px"><button class="btn pri">Entrar no painel</button><button type="button" class="btn" id="a-x">Cancelar</button></div>
++    </form>
+     <div class="login">
+       <div class="card">
+         <h2>Entrar</h2>
+@@ -49,11 +55,6 @@ export const MARKUP = `
+         </form>
+       </div>
+     </div>
+-    <button class="linkbtn" id="b-adm">Acesso da equipa ONU Mulheres</button>
+-    <form id="f-adm" class="card hide" style="max-width:420px;margin-top:8px">
+-      <label for="a-pw">Senha da equipa</label><input id="a-pw" type="password" autocomplete="current-password" required>
+-      <div style="margin-top:12px"><button class="btn pri">Entrar no painel</button></div>
+-    </form>
+   </section>
+ 
+   <section id="v-reg" class="hide">
+diff --git a/app/ui.js b/app/ui.js
+index 51733bc..99f84c6 100644
+--- a/app/ui.js
++++ b/app/ui.js
+@@ -203,6 +203,8 @@ function show(v) {
+   $('#tab-mine').setAttribute('aria-selected', v !== 'v-admin');
+   $('#tab-admin').setAttribute('aria-selected', v === 'v-admin');
+   $('#b-out').classList.toggle('hide', !role);
++  $('#b-adm').classList.toggle('hide', !!role);
++  if (role) $('#f-adm').classList.add('hide');
+ }
+ function render() {
+   if (!role) { show('v-login'); return; }
+@@ -869,7 +871,9 @@ export function start() {
+   });
+   const waSync = () => { const same = $('#n-wa-same').checked; $('#n-wa').disabled = same; $('#n-wa').required = !same; if (same) $('#n-wa').value = $('#n-cont').value; };
+   $('#n-wa-same').addEventListener('change', waSync); $('#n-cont').addEventListener('input', waSync); waSync();
+-  $('#b-adm').onclick = () => $('#f-adm').classList.toggle('hide');
++  const admForm = on => { $('#f-adm').classList.toggle('hide', !on); $('#b-adm').setAttribute('aria-expanded', on); if (on) { $('#f-adm').scrollIntoView({ behavior: 'smooth', block: 'start' }); $('#a-pw').focus({ preventScroll: true }); } };
++  $('#b-adm').onclick = () => { if (role) return; admForm($('#f-adm').classList.contains('hide')); };
++  $('#a-x').onclick = () => admForm(false);
+   $('#f-adm').addEventListener('submit', async e => {
+     e.preventDefault();
+     try { await api('/api/auth/admin', { method: 'POST', body: { password: $('#a-pw').value } }); $('#a-pw').value = ''; await load(); }
