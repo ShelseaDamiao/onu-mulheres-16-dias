@@ -8,7 +8,7 @@ export const MARKUP = `
     <button role="tab" id="tab-mine" aria-selected="true">As minhas actividades</button>
     <button role="tab" id="tab-admin" aria-selected="false" class="hide">Painel ONU Mulheres</button>
     <span class="sp"></span>
-    <button id="b-out" class="hide" style="border:0;background:transparent;color:inherit;font:600 15px 'Source Sans 3',sans-serif;cursor:pointer;min-height:44px;padding:0 12px">Sair</button>
+    <button id="b-out" class="hide" style="border:0;background:transparent;color:inherit;font:600 15px var(--ff);cursor:pointer;min-height:44px;padding:0 12px">Sair</button>
   </div>
 </div></header>
 

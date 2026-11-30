@@ -18,6 +18,7 @@ const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quint
 let role = null, mine = null, all = [], cur = 'mine', open = null;
 // Painel: vista 'vol' (por voluntário) ou 'all' (todas as actividades); avol = voluntário aberto.
 let amode = 'vol', avol = null, volQ = '';
+const fechados = new Set(); // grupos de participante recolhidos na lista de actividades
 
 const opts = (arr, sel, blank) => (blank ? `<option value="">${esc(blank)}</option>` : '') + arr.map(v => { const [k, l] = Array.isArray(v) ? v : [v, v]; return `<option value="${esc(k)}"${k === sel ? ' selected' : ''}>${esc(l)}</option>`; }).join('');
 const num = v => { const n = Number(v); return isFinite(n) && n > 0 ? n : 0; };
@@ -429,14 +430,28 @@ function renderAdmin() {
   $('#a-ppl-box').classList.toggle('hide', vol);
   $('#a-vhead').innerHTML = f.sel ? volHead(f.sel) : '';
   $('#a-tab').classList.toggle('vsel', !!f.sel);
+  $('#a-tab').classList.toggle('grpd', !f.sel);
   $('#fl-q').placeholder = vol && !f.sel ? 'Nome, organização, contacto…' : 'Nome, local, tipo…';
   if (vol && !f.sel) renderVols(ppl, f);
   else {
   const F = R.filter(x => actMatch(x, f));
-  F.sort((x, y) => ((x.a.data || '9') + (x.a.ini || '')).localeCompare((y.a.data || '9') + (y.a.ini || '')));
+  const porData = (x, y) => ((x.a.data || '9') + (x.a.ini || '')).localeCompare((y.a.data || '9') + (y.a.ini || ''));
+  // Sem voluntário aberto, a lista é agrupada por participante (ordem alfabética), cada grupo por data.
+  F.sort(f.sel ? porData : (x, y) => (x.p.profile.nome || '').localeCompare(y.p.profile.nome || '', 'pt') || x.p.uid.localeCompare(y.p.uid) || porData(x, y));
+  const grupos = {}; if (!f.sel) for (const x of F) (grupos[x.p.uid] ||= []).push(x);
+  let ultimo = null;
   let h = `<thead><tr><th>Data e hora</th><th>Participante</th><th>Actividade</th><th>Local</th><th>Situação</th><th class="num">Alcance</th><th>Evid.</th><th>Validação</th></tr></thead><tbody>`;
   if (!F.length) h += `<tr><td colspan="8" style="color:var(--mute);padding:24px 8px">${f.sel && !(f.sel.acts || []).length ? 'Este voluntário ainda não planificou nenhuma actividade.' : `Nenhuma actividade ${R.length ? 'corresponde aos filtros' : 'registada ainda'}.`}</td></tr>`;
   for (const x of F) {
+    if (!f.sel && x.p.uid !== ultimo) {
+      ultimo = x.p.uid;
+      const lst = grupos[ultimo], st = volStats(x.p), fe = fechados.has(ultimo);
+      h += `<tr class="grp${fe ? ' fech' : ''}" data-g="${esc(ultimo)}" tabindex="0" aria-expanded="${!fe}"><td colspan="8"><div class="gt"><span class="car">▾</span><b>${esc(x.p.profile.nome)}</b>`
+        + `<span class="m">${esc([G[x.g]?.n, x.p.profile.org, x.p.profile.prov].filter(Boolean).join(' · '))}</span>`
+        + `<span class="m">${lst.length} ${lst.length === 1 ? 'actividade' : 'actividades'}${lst.length !== st.n ? ` (de ${st.n})` : ''} · ${st.done} ${st.done === 1 ? 'realizada' : 'realizadas'} · <span class="pend${st.todo ? '' : ' zero'}">${st.todo} ${st.todo === 1 ? 'pendente' : 'pendentes'}</span></span>`
+        + `<span class="sp"></span><button class="linkbtn" data-ficha="${esc(ultimo)}">Ver ficha</button></div></td></tr>`;
+    }
+    if (!f.sel && fechados.has(x.p.uid)) continue;
     const [s, c] = situ(x.g, x.a), key = x.a.id;
     h += `<tr class="x" data-k="${esc(key)}"><td>${esc(x.a.data)} ${esc(x.a.ini)}–${esc(x.a.fim)}</td><td>${esc(x.p.profile.nome)}<br><small style="color:var(--mute)">${esc(G[x.g]?.n || '')}</small></td><td>${esc(x.a.titulo)}<br><small style="color:var(--mute)">${esc(x.a.tipo)}</small></td><td>${esc(x.a.local)}<br><small style="color:var(--mute)">${esc([x.a.dist, x.a.prov].filter(Boolean).join(', '))}</small></td><td><span class="chip ${c}">${esc(s)}</span></td><td class="num">${x.a.estado === 'Realizada' ? fmt(reach(x.g, x.a)) : '–'}</td><td>${(x.a.ev || []).length}</td><td>${esc(x.v.estado || 'Por validar')}${koboBadge(x.a)}</td></tr>`;
     if (open === key) h += `<tr class="det"><td colspan="8">${detail(x)}</td></tr>`;
@@ -720,7 +735,16 @@ export function start() {
       return;
     }
     if (e.target.closest('.det')) return;
+    const fi = e.target.closest('[data-ficha]');
+    if (fi) { amode = 'vol'; abrirVol(fi.dataset.ficha); return; }
+    const gr = e.target.closest('tr.grp');
+    if (gr) { const u = gr.dataset.g; fechados.has(u) ? fechados.delete(u) : fechados.add(u); renderAdmin(); return; }
     const tr = e.target.closest('tr.x'); if (!tr) return; open = open === tr.dataset.k ? null : tr.dataset.k; renderAdmin();
+  });
+  $('#a-tab').addEventListener('keydown', e => {
+    const gr = e.target.closest('tr.grp'); if (!gr || (e.key !== 'Enter' && e.key !== ' ') || e.target.closest('button')) return;
+    e.preventDefault(); const u = gr.dataset.g; fechados.has(u) ? fechados.delete(u) : fechados.add(u); renderAdmin();
+    $(`#a-tab tr.grp[data-g="${CSS.escape(u)}"]`)?.focus();
   });
   const pinClick = async e => {
     const b = e.target.closest('[data-pin]'); if (!b) return;
