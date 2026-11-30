@@ -203,3 +203,5 @@ tr.x.marc td{background:var(--or-soft,#fdeee2)}
 .bulk .linkbtn{min-height:32px;padding:4px 0}
 .toast .undo{margin-left:10px;background:transparent;border:1px solid currentColor;color:inherit;border-radius:8px;padding:2px 10px;font:700 14px var(--ff);cursor:pointer}
 @media(max-width:600px){.stack td.ck{padding-inline-start:0}.stack td.ck:before{content:none}}
+@keyframes flash{from{background:var(--or-soft,#fdeee2)}to{background:transparent}}
+tr.x.flash td{animation:flash 1.6s ease-out}
