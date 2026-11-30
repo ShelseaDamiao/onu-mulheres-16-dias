@@ -166,3 +166,14 @@ tr.grp.fech .car{transform:rotate(-90deg)}
 tr.grp .linkbtn{min-height:32px;padding:4px 0;font-size:14px}
 #a-tab.grpd th:nth-child(2),#a-tab.grpd tr.x td:nth-child(2){display:none}
 @media(max-width:600px){.stack tr.grp td{padding-inline-start:8px}.stack tr.grp td:before{content:none}}
+/* Fotografias no painel da equipa */
+.evs.mini.tiny{margin:0;gap:4px;flex-wrap:nowrap}.evs.mini.tiny .ev{width:46px;border-radius:6px}.evs.mini.tiny .more{width:46px;font-size:13px}
+.gal-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:var(--mute);margin:4px 0 14px;font-size:15px}
+.gal{margin:0 0 24px}
+.gal-h{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-bottom:2px solid var(--line);padding:0 0 8px;margin-bottom:10px}
+.gal-h b{font-size:17px}.gal-h .m{color:var(--mute);font-size:14px}.gal-h .linkbtn{min-height:32px;padding:4px 0;font-size:14px}
+.evs.gal-grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.gal-grid figure{margin:0}
+.gal-grid figcaption{padding:6px 8px 8px;font-size:13px;line-height:1.3}
+.gal-grid figcaption small{color:var(--mute)}
+.chipx{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 12px;font:600 14px var(--ff);cursor:pointer;min-height:32px}

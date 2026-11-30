@@ -99,6 +99,7 @@ export const MARKUP = `
       <div class="seg" role="tablist" aria-label="Vista do painel">
         <button role="tab" id="a-mode-vol" aria-selected="true">Por voluntário</button>
         <button role="tab" id="a-mode-all" aria-selected="false">Todas as actividades</button>
+        <button role="tab" id="a-mode-fot" aria-selected="false">Fotografias</button>
       </div>
       <span class="sp"></span>
       <button class="btn sm" id="b-ref">Actualizar</button>
@@ -122,6 +123,7 @@ export const MARKUP = `
     <div id="a-vhead"></div>
     <div class="scroll" id="a-vol-box"><table class="stack" id="a-vol"></table></div>
     <div class="scroll" id="a-tab-box"><table class="stack" id="a-tab"></table></div>
+    <div id="a-gal" class="hide"></div>
     <div id="a-ppl-box">
       <h2 style="margin-top:32px">Participantes</h2>
       <div class="scroll"><table class="stack" id="a-ppl"></table></div>
