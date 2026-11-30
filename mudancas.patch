@@ -1,0 +1,48 @@
+diff --git a/app/ui.js b/app/ui.js
+index 46863b9..51733bc 100644
+--- a/app/ui.js
++++ b/app/ui.js
+@@ -733,8 +733,11 @@ async function gerarPDF(tipo, itens, ambito) {
+     const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 12;
+     const titulo = tipo === 'plan' ? 'Planificação das actividades' : 'Relatório das actividades realizadas';
+     const lista = [...itens].sort((x, y) => ((x.a.data || '9') + (x.a.ini || '')).localeCompare((y.a.data || '9') + (y.a.ini || '')));
+-    const usar = tipo === 'rep' ? lista.filter(x => x.a.estado === 'Realizada') : lista;
+-    const varios = new Set(usar.map(x => x.p.id)).size > 1 || role === 'admin';
++    const usar0 = tipo === 'rep' ? lista.filter(x => x.a.estado === 'Realizada') : lista;
++    // Com mais de um participante (ou no painel da equipa), o PDF vem organizado por participante:
++    // uma linha de título por pessoa e as suas actividades por data.
++    const porPart = new Set(usar0.map(x => x.p.id)).size > 1 || role === 'admin', varios = false;
++    const usar = porPart ? [...usar0].sort((x, y) => txt(x.p.nome).localeCompare(txt(y.p.nome), 'pt') || String(x.p.id).localeCompare(String(y.p.id))) : usar0;
+     const cab = () => {
+       doc.setFillColor(...PDF_LARANJA); doc.rect(0, 0, W, 3, 'F');
+       let x = M;
+@@ -777,6 +780,21 @@ async function gerarPDF(tipo, itens, ambito) {
+       });
+       colStyles = varios ? { 0: { cellWidth: 34 }, 1: { cellWidth: 32 }, 2: { cellWidth: 34 }, 3: { cellWidth: 44 }, 5: { cellWidth: 28 }, 6: { cellWidth: 26 } } : { 0: { cellWidth: 38 }, 1: { cellWidth: 38 }, 2: { cellWidth: 50 }, 4: { cellWidth: 30 }, 5: { cellWidth: 28 } };
+     }
++    if (porPart && body.length) {
++      const nc = head[0].length, comHead = [];
++      let ult = null;
++      usar.forEach((x, i) => {
++        if (x.p.id !== ult) {
++          ult = x.p.id;
++          const dele = usar.filter(y => y.p.id === ult), feitas = dele.filter(y => y.a.estado === 'Realizada').length;
++          const info = [G[x.p.grupo]?.n, txt(x.p.org), x.p.prov].filter(Boolean).join(' · ');
++          const conta = tipo === 'plan' ? `${dele.length} ${dele.length === 1 ? 'actividade' : 'actividades'} · ${feitas} ${feitas === 1 ? 'realizada' : 'realizadas'}` : `${dele.length} ${dele.length === 1 ? 'actividade realizada' : 'actividades realizadas'}`;
++          comHead.push([{ content: `${txt(x.p.nome)}   ${info ? info + '   ·   ' : ''}${conta}`, colSpan: nc, styles: { fillColor: [253, 238, 226], fontStyle: 'bold', fontSize: 9, textColor: PDF_TINTA, cellPadding: { top: 2.4, bottom: 2.4, left: 2.2, right: 2.2 } } }]);
++        }
++        comHead.push(body[i]);
++      });
++      body = comHead;
++    }
+     if (!body.length) body = [[{ content: tipo === 'plan' ? 'Não há actividades para mostrar.' : 'Ainda não há actividades realizadas para relatar.', colSpan: head[0].length, styles: { halign: 'center', textColor: PDF_CINZA } }]];
+     autoTable(doc, {
+       head, body, startY: 52, margin: { top: 27, left: M, right: M, bottom: 14 }, columnStyles: colStyles,
+@@ -784,6 +802,7 @@ async function gerarPDF(tipo, itens, ambito) {
+       headStyles: { fillColor: PDF_LARANJA_T, textColor: PDF_TINTA, fontStyle: 'bold', fontSize: 8.5 },
+       alternateRowStyles: { fillColor: [247, 250, 252] },
+       didDrawPage: d => { if (d.pageNumber > 1) cab(); },
++      rowPageBreak: 'avoid',
+     });
+     const n = doc.getNumberOfPages();
+     for (let i = 1; i <= n; i++) {
