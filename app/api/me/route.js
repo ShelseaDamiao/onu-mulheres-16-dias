@@ -11,7 +11,11 @@ export async function GET() {
   const [p] = await q`SELECT * FROM participants WHERE id = ${s.pid}`;
   if (!p) return fail('Sem sessão', 401);
   const acts = await q`SELECT id, dados, validacao, nota_val FROM activities WHERE participant_id = ${s.pid}`;
-  return ok({ role: 'p', profile: publicProfile(p), acts: acts.map(a => ({ ...a.dados, id: a.id, val: { estado: a.validacao, nota: a.nota_val } })) });
+  const membro = JSON.stringify([{ id: s.pid }]);
+  const emGrupo = await q`SELECT a.id, a.dados, p.nome FROM activities a JOIN participants p ON p.id = a.participant_id
+    WHERE a.participant_id <> ${s.pid} AND a.dados->'membros' @> ${membro}::jsonb`;
+  return ok({ role: 'p', profile: publicProfile(p), acts: acts.map(a => ({ ...a.dados, id: a.id, val: { estado: a.validacao, nota: a.nota_val } })),
+    grupo: emGrupo.map(a => ({ ...a.dados, id: a.id, org: a.nome })) });
 }
 
 export async function PUT(req) {

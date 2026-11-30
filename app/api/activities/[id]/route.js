@@ -22,6 +22,14 @@ export async function PUT(req, { params }) {
   await ensure();
   const ex = await owner(id);
   if (ex && ex.participant_id !== s.pid) return fail('Sem permissão.', 403);
+  // Actividade em grupo: só entram voluntários com perfil na plataforma (e não o próprio).
+  if (d.emgrupo) {
+    const ids = d.membros.filter(m => m !== s.pid);
+    const reg = ids.length ? await sql()`SELECT id, nome FROM participants WHERE id = ANY(${ids})` : [];
+    const nomes = Object.fromEntries(reg.map(p => [p.id, p.nome]));
+    d.membros = ids.filter(m => nomes[m]).map(m => ({ id: m, nome: nomes[m] }));
+    if (!d.membros.length) return fail('Adicione pelo menos um membro do grupo com perfil na plataforma.');
+  } else d.membros = [];
   const json = JSON.stringify(d);
   if (ex) await sql()`UPDATE activities SET dados = ${json}::jsonb, actualizado = now() WHERE id = ${id}`;
   else await sql()`INSERT INTO activities (id, participant_id, dados) VALUES (${id}, ${s.pid}, ${json}::jsonb)`;

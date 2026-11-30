@@ -206,3 +206,14 @@ tr.x.marc td{background:var(--or-soft,#fdeee2)}
 @keyframes flash{from{background:var(--or-soft,#fdeee2)}to{background:transparent}}
 tr.x.flash td{animation:flash 1.6s ease-out}
 #f-rep .chk{align-items:flex-start;margin-top:12px}#f-rep .chk input{margin-top:4px;flex:none;width:18px;height:18px}
+.c-grp{color:#6b46c1}
+fieldset.grp-f{padding:10px 14px}fieldset.grp-f .chk{margin:0}
+.mbr-chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.mbr{display:inline-flex;align-items:center;gap:4px;background:#efe9fb;color:#3d2a73;border-radius:999px;padding:3px 4px 3px 12px;font-size:14px}
+.mbr button{border:0;background:transparent;color:inherit;font-size:18px;line-height:1;width:26px;height:26px;border-radius:50%;cursor:pointer}.mbr button:hover{background:#d9cdf3}
+.mbr-res{display:grid;gap:2px;margin-top:4px}.mbr-res:empty{display:none}
+.mbr-res button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;border:1px solid var(--line,#dbe5ed);background:#fff;border-radius:8px;padding:8px 12px;cursor:pointer;font:inherit}
+.mbr-res button:hover,.mbr-res button:focus{border-color:var(--or,#f39549);background:var(--or-soft,#fdeee2)}.mbr-res small{color:var(--mute)}
+.mbr-n{color:var(--mute);font-size:14px;padding:6px 2px}
+.sec-h{font-size:20px;margin:28px 0 2px}.sec-p{color:var(--mute);margin:0 0 8px}
+.act-grp{border-inline-start:3px solid #d9cdf3;padding-inline-start:10px}

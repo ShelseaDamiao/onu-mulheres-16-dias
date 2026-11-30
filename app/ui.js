@@ -17,6 +17,12 @@ const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'O
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 
 let role = null, mine = null, all = [], cur = 'mine', open = null;
+let pessoas = null; // voluntários registados (para membros de actividades em grupo)
+// Actividade em grupo: membros guardados como { id, nome }; o nome actual vem do registo quando disponível.
+const nomeMembro = m => (role === 'admin' && all.find(p => p.uid === m.id)?.profile.nome) || pessoas?.find(p => p.id === m.id)?.nome || m.nome || '';
+const membrosTxt = a => (a.membros || []).map(nomeMembro).filter(Boolean).join(', ');
+const isMembro = (a, uid) => (a.membros || []).some(m => m.id === uid);
+const chipGrupo = a => a.emgrupo && a.membros?.length ? `<span class="chip c-grp" title="${esc(membrosTxt(a))}">Em grupo · ${a.membros.length + 1} pessoas</span>` : '';
 // Painel: vista 'vol' (por voluntário) ou 'all' (todas as actividades); avol = voluntário aberto.
 let amode = 'vol', avol = null, volQ = '';
 const fechados = new Set(); // grupos de participante recolhidos na lista de actividades
@@ -170,7 +176,7 @@ async function load() {
   try {
     const me = await api('/api/me');
     role = me.role;
-    if (role === 'p') { mine = { profile: me.profile, acts: me.acts }; cur = 'mine'; }
+    if (role === 'p') { mine = { profile: me.profile, acts: me.acts, grupo: me.grupo || [] }; cur = 'mine'; }
     else { cur = 'admin'; await loadAdmin(); }
   } catch (e) {
     if (e.status === 401) { role = null; mine = null; }
@@ -210,7 +216,14 @@ function render() {
   const rl = g === 'A' ? 'Pessoas alcançadas' : g === 'B' ? 'Audiência estimada' : 'Visualizações';
   $('#me-stats').innerHTML = [[acts.length, 'Planificadas'], [done.length, 'Realizadas'], [comp.length, 'Com evidências completas'], [pend.length, 'Por reportar'], [fmt(done.reduce((s, a) => s + reach(g, a), 0)), rl]]
     .map(([n, l]) => `<div class="stat"><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join('');
-  if (!acts.length) { $('#me-list').innerHTML = `<div class="empty"><h3>Ainda não planificou nenhuma actividade</h3><p>Carregue em “+ Nova actividade” e indique o quê, onde e quando. Prazo para o plano completo: 27 de Novembro.</p></div>`; return; }
+  const outras = sortActs(mine.grupo || []);
+  const blocoGrupo = outras.length ? `<h2 class="sec-h">Actividades em grupo em que participa</h2><p class="sec-p">Organizadas por outros voluntários, que o(a) adicionaram como membro. Quem organiza faz o relato e carrega as evidências.</p>`
+    + outras.map(a => `<div class="act act-grp"><div class="t">${esc(a.ini || '--:--')}<small>${esc(a.data ? dshort(a.data) : '')}</small></div><div>
+     <h3>${esc(a.titulo || a.tipo)}</h3>
+     <div class="m">${esc(a.tipo)} · ${esc(a.local)}${a.dist ? ', ' + esc(a.dist) : ''} · ${esc(a.prov)}</div>
+     <div class="m"><b>Organizada por:</b> ${esc(a.org)} · <b>Membros:</b> ${esc(membrosTxt(a))}</div>
+     <div class="chips"><span class="chip ${situ('X', a)[1]}">${esc(a.estado || 'Planificada')}</span>${chipGrupo(a)}</div></div></div>`).join('') : '';
+  if (!acts.length) { $('#me-list').innerHTML = `<div class="empty"><h3>Ainda não planificou nenhuma actividade</h3><p>Carregue em “+ Nova actividade” e indique o quê, onde e quando. Prazo para o plano completo: 27 de Novembro.</p></div>` + blocoGrupo; return; }
   let last = '', h = '';
   for (const a of sortActs(acts)) {
     if (a.data !== last) { last = a.data; h += `<div class="day">${esc(dlabel(a.data))}</div>`; }
@@ -218,12 +231,13 @@ function render() {
     h += `<div class="act"><div class="t">${esc(a.ini || '--:--')}<small>até ${esc(a.fim || '--:--')}</small></div><div>
      <h3>${esc(a.titulo || a.tipo)}</h3>
      <div class="m">${esc(a.tipo)} · ${esc(a.local)}${a.dist ? ', ' + esc(a.dist) : ''} · ${esc(a.prov)}</div>
-     <div class="chips"><span class="chip ${c}">${esc(s)}</span><span class="chip c-plan">${(a.ev || []).length} evidência(s)</span>${v.estado && v.estado !== 'Por validar' ? `<span class="chip ${v.estado === 'Validada' ? 'c-ok' : 'c-blue'}">ONU Mulheres: ${esc(v.estado)}</span>` : ''}</div>
+     ${a.emgrupo && a.membros?.length ? `<div class="m"><b>Membros do grupo:</b> ${esc(membrosTxt(a))}</div>` : ''}
+     <div class="chips"><span class="chip ${c}">${esc(s)}</span>${chipGrupo(a)}<span class="chip c-plan">${(a.ev || []).length} evidência(s)</span>${v.estado && v.estado !== 'Por validar' ? `<span class="chip ${v.estado === 'Validada' ? 'c-ok' : 'c-blue'}">ONU Mulheres: ${esc(v.estado)}</span>` : ''}</div>
      ${v.nota ? `<div class="note" style="margin:6px 0"><b>Comentário da ONU Mulheres:</b> ${esc(v.nota)}</div>` : ''}
      ${evStrip(a.ev)}<div class="row"><button class="btn sm pri" data-rep="${esc(a.id)}">Relatar e evidências</button><button class="btn sm" data-ed="${esc(a.id)}">Editar plano</button></div>
     </div></div>`;
   }
-  $('#me-list').innerHTML = h;
+  $('#me-list').innerHTML = h + blocoGrupo;
 }
 
 function regForm() {
@@ -245,6 +259,13 @@ function planDlg(id) {
   <form id="f-plan">
    <label for="p-tipo">Tipo de actividade</label><select id="p-tipo" required>${opts(G[g].types, outroTipo ? OUTRO : a.tipo, 'Escolha o tipo')}<option value="${OUTRO}"${outroTipo ? ' selected' : ''}>Outro tipo (escreva qual)</option></select>
    <div id="p-tipo-o-box"${outroTipo ? '' : ' class="hide"'}><label for="p-tipo-o">Qual é o tipo de actividade?</label><input id="p-tipo-o" maxlength="100" value="${esc(outroTipo ? a.tipo : '')}" placeholder="Ex.: Marcha comunitária, teatro, feira de saúde…"></div>
+   <fieldset class="grp-f"><label class="chk"><input type="checkbox" id="p-grp"${a.emgrupo ? ' checked' : ''}>É uma actividade em grupo, com outros voluntários</label>
+    <div id="p-grp-box"${a.emgrupo ? '' : ' class="hide"'}>
+     <label for="p-mq">Membros do grupo <small>(só voluntários com perfil na plataforma)</small></label>
+     <div class="mbr-chips" id="p-mch"></div>
+     <input id="p-mq" autocomplete="off" placeholder="Escreva o nome de um voluntário registado…" role="combobox" aria-expanded="false" aria-controls="p-mres">
+     <div class="mbr-res" id="p-mres" role="listbox"></div>
+    </div></fieldset>
    <label for="p-tit">Título / tema <small>(ex.: “Diálogo sobre denúncia de VBG com vendedoras do Mercado Xipamanine”)</small></label><input id="p-tit" value="${esc(a.titulo)}" required>
    <label for="p-loc">${g === 'C' ? 'Plataforma(s) / local' : g === 'B' ? 'Órgão, plataforma ou local' : 'Local exacto'}</label><input id="p-loc" value="${esc(a.local)}" required placeholder="${g === 'C' ? 'Instagram, TikTok, Facebook…' : g === 'B' ? 'Rádio…, TV…, página…' : 'Bairro…, Mercado…, Escola…, Paragem…'}">
    <div class="g2">
@@ -266,6 +287,28 @@ function planDlg(id) {
    <div class="foot">${id ? `<button type="button" class="btn del" id="p-del">Eliminar</button><span class="sp"></span>` : ''}<button type="button" class="btn" id="p-x">Cancelar</button><button class="btn pri">Gravar plano</button></div>
   </form>`);
   $('#p-x').onclick = closeDlg;
+  // Membros (actividade em grupo)
+  let membros = (a.membros || []).map(m => ({ id: m.id, nome: m.nome }));
+  const drawM = () => {
+    $('#p-mch').innerHTML = membros.length ? membros.map(m => `<span class="mbr">${esc(nomeMembro(m))}<button type="button" data-mrm="${esc(m.id)}" aria-label="Retirar ${esc(nomeMembro(m))}">×</button></span>`).join('') : '<small style="color:var(--mute)">Ainda sem membros.</small>';
+  };
+  const findM = () => {
+    const q = $('#p-mq').value.trim().toLowerCase(), box = $('#p-mres');
+    if (!q) { box.innerHTML = ''; $('#p-mq').setAttribute('aria-expanded', 'false'); return; }
+    if (!pessoas) { box.innerHTML = '<div class="mbr-n">A carregar a lista de voluntários…</div>'; return; }
+    const norm = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const l = pessoas.filter(p => !membros.some(m => m.id === p.id) && norm(p.nome).includes(norm(q))).slice(0, 8);
+    box.innerHTML = l.length ? l.map(p => `<button type="button" role="option" data-madd="${esc(p.id)}"><b>${esc(p.nome)}</b><small>${esc([G[p.grupo]?.n, p.prov].filter(Boolean).join(' · '))}</small></button>`).join('')
+      : '<div class="mbr-n">Nenhum voluntário registado com esse nome. Só pode adicionar quem já tem perfil na plataforma: peça à pessoa que se registe primeiro.</div>';
+    $('#p-mq').setAttribute('aria-expanded', 'true');
+  };
+  const loadP = async () => { if (pessoas) return; try { pessoas = (await api('/api/participants')).people; drawM(); findM(); } catch (e) { $('#p-mres').innerHTML = `<div class="mbr-n">${esc(e.message)}</div>`; } };
+  drawM(); if (a.emgrupo) loadP();
+  $('#p-grp').addEventListener('change', () => { const on = $('#p-grp').checked; $('#p-grp-box').classList.toggle('hide', !on); if (on) { loadP(); $('#p-mq').focus(); } });
+  $('#p-mq').addEventListener('input', findM);
+  $('#p-mq').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#p-mres [data-madd]')?.click(); } });
+  $('#p-mres').addEventListener('click', e => { const b = e.target.closest('[data-madd]'); if (!b) return; const p = pessoas.find(x => x.id === b.dataset.madd); if (p) membros.push({ id: p.id, nome: p.nome }); $('#p-mq').value = ''; findM(); drawM(); $('#p-mq').focus(); });
+  $('#p-mch').addEventListener('click', e => { const b = e.target.closest('[data-mrm]'); if (!b) return; membros = membros.filter(m => m.id !== b.dataset.mrm); drawM(); });
   const tipoSync = () => { const o = $('#p-tipo').value === OUTRO; $('#p-tipo-o-box').classList.toggle('hide', !o); $('#p-tipo-o').required = o; };
   $('#p-tipo').addEventListener('change', () => { tipoSync(); if ($('#p-tipo').value === OUTRO) $('#p-tipo-o').focus(); });
   tipoSync();
@@ -280,6 +323,8 @@ function planDlg(id) {
     if (!tipo) return toast('Escreva qual é o tipo de actividade.', true);
     const n = { ...a, id: a.id || nid(), tipo, titulo: $('#p-tit').value.trim(), local: $('#p-loc').value.trim(), prov: $('#p-prov').value, dist: $('#p-dist').value.trim(), data: $('#p-data').value, ini: $('#p-ini').value, fim: $('#p-fim').value, publico: $('#p-pub').value.trim(), esperado: num($('#p-esp').value), parc: $('#p-parc').value.trim(), prod: $('#p-prod').value.trim(), guiao: $('#p-gui').value.trim(), estado: a.estado || 'Planificada' };
     if (n.fim && n.ini && n.fim <= n.ini) return toast('A hora de fim deve ser depois do início.', true);
+    n.emgrupo = $('#p-grp').checked; n.membros = n.emgrupo ? membros : [];
+    if (n.emgrupo && !membros.length) { $('#p-mq').focus(); return toast('Adicione pelo menos um membro do grupo (voluntário registado) ou desmarque “actividade em grupo”.', true); }
     if (!n.criado) n.criado = new Date().toISOString();
     closeDlg(); saveAct(n, id ? 'Plano actualizado.' : 'Actividade planificada.');
   });
@@ -381,8 +426,8 @@ function filtros() {
   return { g: $('#fl-g').value, p: $('#fl-p').value, s: $('#fl-s').value, v: $('#fl-v').value, q: $('#fl-q').value.trim().toLowerCase(), sel };
 }
 function actMatch(x, f) {
-  return (!f.sel || x.p.uid === f.sel.uid) && (!f.g || x.g === f.g) && (!f.p || x.a.prov === f.p) && (!f.s || situ(x.g, x.a)[0] === f.s) && (!f.v || (x.a.val?.estado || 'Por validar') === f.v)
-    && (!f.q || [x.p.profile.nome, x.p.profile.org, x.a.local, x.a.tipo, x.a.titulo, x.a.dist].join(' ').toLowerCase().includes(f.q));
+  return (!f.sel || x.p.uid === f.sel.uid || isMembro(x.a, f.sel.uid)) && (!f.g || x.g === f.g) && (!f.p || x.a.prov === f.p) && (!f.s || situ(x.g, x.a)[0] === f.s) && (!f.v || (x.a.val?.estado || 'Por validar') === f.v)
+    && (!f.q || [x.p.profile.nome, x.p.profile.org, x.a.local, x.a.tipo, x.a.titulo, x.a.dist, membrosTxt(x.a)].join(' ').toLowerCase().includes(f.q));
 }
 const dshort = d => { const x = new Date(d + 'T12:00:00'); return isNaN(x) ? d : `${x.getDate()} ${MESES[x.getMonth()]}`; };
 function volStats(p) {
@@ -561,7 +606,7 @@ function renderAdmin() {
     }
     if (!f.sel && fechados.has(x.p.uid)) continue;
     const [s, c] = situ(x.g, x.a), key = x.a.id;
-    h += `<tr class="x${marcadas.has(key) ? ' marc' : ''}" data-k="${esc(key)}"><td class="ck"><input type="checkbox" data-mk="${esc(key)}" aria-label="Seleccionar ${esc(x.a.titulo)}"${marcadas.has(key) ? ' checked' : ''}></td><td>${esc(x.a.data)} ${esc(x.a.ini)}–${esc(x.a.fim)}</td><td>${esc(x.p.profile.nome)}<br><small style="color:var(--mute)">${esc(G[x.g]?.n || '')}</small></td><td>${esc(x.a.titulo)}<br><small style="color:var(--mute)">${esc(x.a.tipo)}</small></td><td>${esc(x.a.local)}<br><small style="color:var(--mute)">${esc([x.a.dist, x.a.prov].filter(Boolean).join(', '))}</small></td><td><span class="chip ${c}">${esc(s)}</span></td><td class="num">${x.a.estado === 'Realizada' ? fmt(reach(x.g, x.a)) : '–'}</td><td>${(x.a.ev || []).length ? evStrip(x.a.ev, 3, 'tiny') : '<span style="color:var(--mute)">0</span>'}</td><td>${vQuick(x)}${koboBadge(x.a)}</td></tr>`;
+    h += `<tr class="x${marcadas.has(key) ? ' marc' : ''}" data-k="${esc(key)}"><td class="ck"><input type="checkbox" data-mk="${esc(key)}" aria-label="Seleccionar ${esc(x.a.titulo)}"${marcadas.has(key) ? ' checked' : ''}></td><td>${esc(x.a.data)} ${esc(x.a.ini)}–${esc(x.a.fim)}</td><td>${esc(x.p.profile.nome)}<br><small style="color:var(--mute)">${esc(G[x.g]?.n || '')}</small></td><td>${esc(x.a.titulo)}<br><small style="color:var(--mute)">${esc(x.a.tipo)}</small>${x.a.emgrupo && x.a.membros?.length ? '<br>' + chipGrupo(x.a) : ''}${f.sel && x.p.uid !== f.sel.uid ? `<br><small style="color:var(--mute)">Membro do grupo de ${esc(x.p.profile.nome)}</small>` : ''}</td><td>${esc(x.a.local)}<br><small style="color:var(--mute)">${esc([x.a.dist, x.a.prov].filter(Boolean).join(', '))}</small></td><td><span class="chip ${c}">${esc(s)}</span></td><td class="num">${x.a.estado === 'Realizada' ? fmt(reach(x.g, x.a)) : '–'}</td><td>${(x.a.ev || []).length ? evStrip(x.a.ev, 3, 'tiny') : '<span style="color:var(--mute)">0</span>'}</td><td>${vQuick(x)}${koboBadge(x.a)}</td></tr>`;
     if (open === key) h += `<tr class="det"><td colspan="9">${detail(x)}</td></tr>`;
   }
   $('#a-tab').innerHTML = h + '</tbody>';
@@ -585,6 +630,7 @@ function detail(x) {
   const ev = (a.ev || []).map(e => { const src = safeHref(e.url), img = /^image\//.test(e.type || ''); return `<div class="ev">${evLink(e)}<div class="cap"><span>${esc(EVK[e.k] || e.k)}</span></div></div>`; }).join('');
   return `<div style="display:grid;gap:8px">
    <div><b>Contactos:</b> ${contactos(x.p.profile).replace(/<br>/g, ' · ')} · <b>Público-alvo:</b> ${esc(a.publico)} · <b>Esperado:</b> ${fmt(a.esperado)}${a.parc ? ' · <b>Parceiros:</b> ' + esc(a.parc) : ''}${a.prod ? ' · <b>Produtos previstos:</b> ' + esc(a.prod) : ''}</div>
+   ${a.emgrupo && a.membros?.length ? `<div><b>Actividade em grupo:</b> organizada por ${esc(x.p.profile.nome)} · membros: ${esc(membrosTxt(a))}</div>` : ''}
    ${a.guiao ? `<div><b>Guião / mensagens para validação:</b> ${esc(a.guiao)}</div>` : ''}
    <div><b>Resultados:</b> ${rr}</div>
    <div><b>O que foi feito:</b> ${esc(r.desc) || '<i>sem relato</i>'}</div>
@@ -719,7 +765,7 @@ async function gerarPDF(tipo, itens, ambito) {
     if (tipo === 'plan') {
       head = [['Data', 'Horário', ...(varios ? ['Participante'] : []), 'Actividade', 'Local', 'Público-alvo', 'Esperado', 'Situação']];
       body = usar.map(({ p, a }) => [a.data ? dlabel(a.data) : 'Sem data', `${a.ini || '--:--'}–${a.fim || '--:--'}`, ...(varios ? [`${txt(p.nome)}\n${G[p.grupo]?.n || ''}`] : []),
-        `${txt(a.titulo) || txt(a.tipo)}\n${txt(a.tipo)}`, [txt(a.local), [a.dist, a.prov].filter(Boolean).join(', ')].filter(Boolean).join('\n'), txt(a.publico), a.esperado ? fmt(a.esperado) : '—', situ(p.grupo, a)[0]]);
+        `${txt(a.titulo) || txt(a.tipo)}\n${txt(a.tipo)}${a.emgrupo && a.membros?.length ? '\nEm grupo com: ' + membrosTxt(a) : ''}`, [txt(a.local), [a.dist, a.prov].filter(Boolean).join(', ')].filter(Boolean).join('\n'), txt(a.publico), a.esperado ? fmt(a.esperado) : '—', situ(p.grupo, a)[0]]);
       colStyles = varios ? { 0: { cellWidth: 30 }, 1: { cellWidth: 20 }, 2: { cellWidth: 42 }, 6: { cellWidth: 18, halign: 'right' }, 7: { cellWidth: 30 } } : { 0: { cellWidth: 34 }, 1: { cellWidth: 22 }, 5: { cellWidth: 20, halign: 'right' }, 6: { cellWidth: 34 } };
     } else {
       head = [['Data e local', ...(varios ? ['Participante'] : []), 'Actividade', 'Resultados', 'O que foi feito · questões · lições', 'Evidências', 'Validação']];
@@ -727,7 +773,7 @@ async function gerarPDF(tipo, itens, ambito) {
         const r = a.r || {}, v = a.val || {};
         const rel = [txt(r.desc) || 'Sem relato.', r.qst ? 'Questões do público: ' + txt(r.qst) : '', r.lic ? 'Lições: ' + txt(r.lic) : '', links(a).length ? 'Links: ' + links(a).join(' ') : ''].filter(Boolean).join('\n\n');
         return [`${a.data ? dlabel(a.data) : 'Sem data'}\n${a.ini || ''}–${a.fim || ''}\n${[txt(a.local), a.dist, a.prov].filter(Boolean).join(', ')}`, ...(varios ? [`${txt(p.nome)}\n${G[p.grupo]?.n || ''}`] : []),
-          `${txt(a.titulo) || txt(a.tipo)}\n${txt(a.tipo)}`, resultados(p.grupo, a), rel, evidTexto(a), `${v.estado || 'Por validar'}${v.nota ? '\n' + txt(v.nota) : ''}`];
+          `${txt(a.titulo) || txt(a.tipo)}\n${txt(a.tipo)}${a.emgrupo && a.membros?.length ? '\nEm grupo com: ' + membrosTxt(a) : ''}`, resultados(p.grupo, a), rel, evidTexto(a), `${v.estado || 'Por validar'}${v.nota ? '\n' + txt(v.nota) : ''}`];
       });
       colStyles = varios ? { 0: { cellWidth: 34 }, 1: { cellWidth: 32 }, 2: { cellWidth: 34 }, 3: { cellWidth: 44 }, 5: { cellWidth: 28 }, 6: { cellWidth: 26 } } : { 0: { cellWidth: 38 }, 1: { cellWidth: 38 }, 2: { cellWidth: 50 }, 4: { cellWidth: 30 }, 5: { cellWidth: 28 } };
     }
