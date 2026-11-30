@@ -123,7 +123,9 @@ function lbShow() {
 function lbGo(d) { if (!lb?.items?.length) return; lb.i = (lb.i + d + lb.items.length) % lb.items.length; lbShow(); }
 function lbClose() { lb.classList.remove('on'); lb.querySelector('.lb-body').innerHTML = ''; }
 // Envio automático para o Kobo: estado e botão para reenviar.
-const koboBadge = a => !a.kobo ? '' : `<br><small class="kb kb-${esc(a.kobo)}" title="${esc(a.koboErro || '')}">Kobo: ${a.kobo === 'ok' ? 'enviado' : a.kobo === 'erro' ? 'erro' : 'pendente'}</small>`;
+// Kobo: o envio automático continua no servidor; a parte visível está oculta. Mude para true para a mostrar de novo.
+const MOSTRAR_KOBO = false;
+const koboBadge = a => !MOSTRAR_KOBO || !a.kobo ? '' : `<br><small class="kb kb-${esc(a.kobo)}" title="${esc(a.koboErro || '')}">Kobo: ${a.kobo === 'ok' ? 'enviado' : a.kobo === 'erro' ? 'erro' : 'pendente'}</small>`;
 function koboSyncMsg(d, extra) {
   let s = $('#k-sinc');
   if (!s) { s = document.createElement('p'); s.id = 'k-sinc'; s.className = 'note'; $('#k-msg').after(s); }
@@ -523,6 +525,7 @@ function detail(x) {
 /* ---------- KoboToolbox ---------- */
 let koboOk = false;
 async function koboInit() {
+  if (!MOSTRAR_KOBO) return;
   if (koboOk) return; koboOk = true;
   const msg = $('#k-msg');
   try {

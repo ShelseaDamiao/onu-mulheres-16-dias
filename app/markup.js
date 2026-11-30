@@ -127,6 +127,7 @@ export const MARKUP = `
       <h2 style="margin-top:32px">Participantes</h2>
       <div class="scroll"><table class="stack" id="a-ppl"></table></div>
     </div>
+    <div id="k-box" class="hide">
     <h2 style="margin-top:32px">Dados do KoboToolbox</h2>
     <div class="card">
       <div class="row" style="align-items:end">
@@ -136,6 +137,7 @@ export const MARKUP = `
       </div>
       <p id="k-msg" style="color:var(--mute);margin:12px 0 0"></p>
       <div class="scroll"><table class="stack" id="k-tab"></table></div>
+    </div>
     </div>
   </section>
 </div></main>
