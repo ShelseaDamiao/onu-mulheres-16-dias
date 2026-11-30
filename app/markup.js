@@ -111,6 +111,7 @@ export const MARKUP = `
       <div><label for="fl-g">Grupo</label><select id="fl-g"></select></div>
       <div><label for="fl-p">Província</label><select id="fl-p"></select></div>
       <div><label for="fl-s">Situação</label><select id="fl-s"></select></div>
+      <div><label for="fl-v">Validação</label><select id="fl-v"></select></div>
       <div><label for="fl-q">Pesquisar</label><input id="fl-q" placeholder="Nome, local, tipo…"></div>
       <div id="fl-o-box"><label for="fl-o">Ordenar voluntários</label><select id="fl-o">
         <option value="pend">Mais pendências primeiro</option>
@@ -121,6 +122,7 @@ export const MARKUP = `
     </div>
     <div id="a-vhead"></div>
     <div class="scroll" id="a-vol-box"><table class="stack" id="a-vol"></table></div>
+    <div id="a-bulk" class="bulk hide" role="region" aria-label="Validar várias actividades"></div>
     <div class="scroll" id="a-tab-box"><table class="stack" id="a-tab"></table></div>
     <div id="a-gal" class="hide"></div>
     <div id="a-ppl-box">
