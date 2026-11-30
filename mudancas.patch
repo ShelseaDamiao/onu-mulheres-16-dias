@@ -1,0 +1,321 @@
+diff --git a/app/api/admin/validate/route.js b/app/api/admin/validate/route.js
+index 7b740b1..b187dba 100644
+--- a/app/api/admin/validate/route.js
++++ b/app/api/admin/validate/route.js
+@@ -9,8 +9,12 @@ export async function POST(req) {
+   if (s?.role !== 'admin') return fail('Sem permissão', 403);
+   const b = await req.json().catch(() => ({}));
+   if (!VAL.includes(b.estado)) return fail('Estado inválido.');
++  // Uma actividade (id) ou várias de uma vez (ids). Sem "nota", o comentário existente mantém-se.
++  const ids = [...new Set((Array.isArray(b.ids) ? b.ids : [b.id]).map(v => str(v, 60)).filter(Boolean))].slice(0, 500);
++  if (!ids.length) return fail('Nenhuma actividade indicada.');
+   await ensure();
+-  await sql()`UPDATE activities SET validacao = ${b.estado}, nota_val = ${str(b.nota, 1000)}, actualizado = now() WHERE id = ${str(b.id, 60)}`;
+-  after(() => syncActivity(str(b.id, 60)).catch(() => {}));
+-  return ok({ ok: true });
++  if (b.nota === undefined) await sql()`UPDATE activities SET validacao = ${b.estado}, actualizado = now() WHERE id = ANY(${ids})`;
++  else await sql()`UPDATE activities SET validacao = ${b.estado}, nota_val = ${str(b.nota, 1000)}, actualizado = now() WHERE id = ANY(${ids})`;
++  after(async () => { for (const id of ids) await syncActivity(id).catch(() => {}); });
++  return ok({ ok: true, n: ids.length });
+ }
+diff --git a/app/globals.css b/app/globals.css
+index d8f10ef..7ac92f3 100644
+--- a/app/globals.css
++++ b/app/globals.css
+@@ -154,7 +154,7 @@ tr.vx td:first-child b{font-size:16px}
+ .vhead .stats{margin:0}
+ .vhead .nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+ .back{background:none;border:0;color:var(--blue);font:600 15px var(--ff);cursor:pointer;padding:6px 0;min-height:40px}
+-#a-tab.vsel th:nth-child(2),#a-tab.vsel tr.x td:nth-child(2){display:none}
++#a-tab.vsel th:nth-child(3),#a-tab.vsel tr.x td:nth-child(3){display:none}
+ /* Lista de actividades agrupada por participante */
+ tr.grp td{background:var(--panel);border-top:2px solid var(--line);padding:12px 8px}
+ tr.grp{cursor:pointer}
+@@ -164,7 +164,7 @@ tr.grp .gt .m{color:var(--mute);font-size:14px}
+ tr.grp .car{display:inline-block;width:1em;color:var(--mute);transition:transform .15s}
+ tr.grp.fech .car{transform:rotate(-90deg)}
+ tr.grp .linkbtn{min-height:32px;padding:4px 0;font-size:14px}
+-#a-tab.grpd th:nth-child(2),#a-tab.grpd tr.x td:nth-child(2){display:none}
++#a-tab.grpd th:nth-child(3),#a-tab.grpd tr.x td:nth-child(3){display:none}
+ @media(max-width:600px){.stack tr.grp td{padding-inline-start:8px}.stack tr.grp td:before{content:none}}
+ /* Fotografias no painel da equipa */
+ .evs.mini.tiny{margin:0;gap:4px;flex-wrap:nowrap}.evs.mini.tiny .ev{width:46px;border-radius:6px}.evs.mini.tiny .more{width:46px;font-size:13px}
+@@ -177,3 +177,29 @@ tr.grp .linkbtn{min-height:32px;padding:4px 0;font-size:14px}
+ .gal-grid figcaption{padding:6px 8px 8px;font-size:13px;line-height:1.3}
+ .gal-grid figcaption small{color:var(--mute)}
+ .chipx{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 12px;font:600 14px var(--ff);cursor:pointer;min-height:32px}
++/* Validação mais rápida */
++.vs-ok{--vc:var(--ok)}.vs-q{--vc:var(--un,#0a74b9)}.vs-no{--vc:var(--bad)}.vs-pend{--vc:var(--mute)}
++.vstate{display:inline-block;font-weight:700;font-size:13px;color:var(--vc);white-space:nowrap}
++.vq{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
++.vbtns{display:inline-flex;gap:4px}
++.vbtns button{width:34px;height:32px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--vc);font:800 15px var(--ff);cursor:pointer}
++.vbtns button:hover{border-color:var(--vc)}
++.vbtns button[aria-pressed=true]{background:var(--vc);border-color:var(--vc);color:#fff}
++.vbtns button:focus-visible,.vseg button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
++.vbox{border:1px solid var(--line);border-left:4px solid var(--or);border-radius:10px;background:#fff;padding:12px 14px;display:grid;gap:8px}
++.vbox-h{display:flex;gap:10px;align-items:center}
++.vbox label{margin:4px 0 0}
++.vseg{display:flex;flex-wrap:wrap;gap:6px}
++.vseg button{border:1px solid var(--line);background:#fff;color:var(--vc);border-radius:999px;padding:7px 14px;min-height:38px;font:700 14px var(--ff);cursor:pointer}
++.vseg button[aria-checked=true]{background:var(--vc);border-color:var(--vc);color:#fff}
++.frases{display:flex;flex-wrap:wrap;gap:6px}
++.frases .chipx{font-weight:500;font-size:13px;min-height:30px}
++th.ck,td.ck{width:34px;padding-inline:6px 2px;text-align:center}
++td.ck input,th.ck input{width:18px;height:18px;min-height:0;accent-color:var(--or-btn,#F39549);cursor:pointer}
++tr.x.marc td{background:var(--or-soft,#fdeee2)}
++.bulk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 10px;position:sticky;top:0;z-index:5}
++.bulk input{flex:1;min-width:200px;min-height:36px;padding:6px 10px;font-size:14px}
++.bulk .vs-ok-b{background:var(--ok);border-color:var(--ok);color:#fff}
++.bulk .linkbtn{min-height:32px;padding:4px 0}
++.toast .undo{margin-left:10px;background:transparent;border:1px solid currentColor;color:inherit;border-radius:8px;padding:2px 10px;font:700 14px var(--ff);cursor:pointer}
++@media(max-width:600px){.stack td.ck{padding-inline-start:0}.stack td.ck:before{content:none}}
+diff --git a/app/markup.js b/app/markup.js
+index 88e3a6c..281dcd4 100644
+--- a/app/markup.js
++++ b/app/markup.js
+@@ -111,6 +111,7 @@ export const MARKUP = `
+       <div><label for="fl-g">Grupo</label><select id="fl-g"></select></div>
+       <div><label for="fl-p">Província</label><select id="fl-p"></select></div>
+       <div><label for="fl-s">Situação</label><select id="fl-s"></select></div>
++      <div><label for="fl-v">Validação</label><select id="fl-v"></select></div>
+       <div><label for="fl-q">Pesquisar</label><input id="fl-q" placeholder="Nome, local, tipo…"></div>
+       <div id="fl-o-box"><label for="fl-o">Ordenar voluntários</label><select id="fl-o">
+         <option value="pend">Mais pendências primeiro</option>
+@@ -121,6 +122,7 @@ export const MARKUP = `
+     </div>
+     <div id="a-vhead"></div>
+     <div class="scroll" id="a-vol-box"><table class="stack" id="a-vol"></table></div>
++    <div id="a-bulk" class="bulk hide" role="region" aria-label="Validar várias actividades"></div>
+     <div class="scroll" id="a-tab-box"><table class="stack" id="a-tab"></table></div>
+     <div id="a-gal" class="hide"></div>
+     <div id="a-ppl-box">
+diff --git a/app/ui.js b/app/ui.js
+index 06cb254..84cc337 100644
+--- a/app/ui.js
++++ b/app/ui.js
+@@ -21,12 +21,22 @@ let role = null, mine = null, all = [], cur = 'mine', open = null;
+ let amode = 'vol', avol = null, volQ = '';
+ const fechados = new Set(); // grupos de participante recolhidos na lista de actividades
+ let gsel = null; // galeria de fotografias limitada a um participante
++const marcadas = new Set(); // actividades seleccionadas para validar em grupo
++// Validação: ícones, cores e frases rápidas para o comentário.
++const VMETA = { 'Por validar': ['○', 'vs-pend'], 'Validada': ['✓', 'vs-ok'], 'Pedido de esclarecimento': ['?', 'vs-q'], 'Não aceite': ['✕', 'vs-no'] };
++const VCURTO = { 'Por validar': 'Por validar', 'Validada': 'Validada', 'Pedido de esclarecimento': 'Esclarecimento', 'Não aceite': 'Não aceite' };
++const FRASES = ['Falta a lista de presença.', 'Faltam fotografias da actividade.', 'As fotografias não estão nítidas.', 'O relato está incompleto.', 'Faltam os números de participantes.', 'Falta o link da publicação ou da peça.', 'Obrigada, bom trabalho!'];
++const valEst = x => x.v.estado || 'Por validar';
+ 
+ const opts = (arr, sel, blank) => (blank ? `<option value="">${esc(blank)}</option>` : '') + arr.map(v => { const [k, l] = Array.isArray(v) ? v : [v, v]; return `<option value="${esc(k)}"${k === sel ? ' selected' : ''}>${esc(l)}</option>`; }).join('');
+ const num = v => { const n = Number(v); return isFinite(n) && n > 0 ? n : 0; };
+ const fmt = n => Number(n || 0).toLocaleString('pt-PT');
+ const nid = () => 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+-function toast(m, err) { const t = $('#toast'); t.textContent = m; t.className = 'toast on' + (err ? ' err' : ''); clearTimeout(toast.h); toast.h = setTimeout(() => (t.className = 'toast'), 4000); }
++function toast(m, err, desfazer) {
++  const t = $('#toast'); t.textContent = m; t.className = 'toast on' + (err ? ' err' : '');
++  if (desfazer) { const b = document.createElement('button'); b.type = 'button'; b.className = 'undo'; b.textContent = 'Anular'; b.onclick = () => { t.className = 'toast'; desfazer(); }; t.append(' ', b); }
++  clearTimeout(toast.h); toast.h = setTimeout(() => (t.className = 'toast'), desfazer ? 7000 : 4000);
++}
+ function status(m) { const s = $('#status'); if (!m) { s.classList.add('hide'); return; } s.textContent = m; s.classList.remove('hide'); }
+ function dlabel(d) { if (!d) return 'Sem data'; const x = new Date(d + 'T12:00:00'); return isNaN(x) ? d : `${DIAS[x.getDay()]}, ${x.getDate()} ${MESES[x.getMonth()]} ${x.getFullYear()}`; }
+ const links = a => String(a.r?.links || '').split(/\s+/).filter(x => /^https?:\/\//.test(x));
+@@ -362,10 +372,10 @@ function bars(el, m) {
+ /* Painel: filtros e vista por voluntário */
+ function filtros() {
+   const sel = amode === 'vol' && avol ? all.find(p => p.uid === avol) || null : null;
+-  return { g: $('#fl-g').value, p: $('#fl-p').value, s: $('#fl-s').value, q: $('#fl-q').value.trim().toLowerCase(), sel };
++  return { g: $('#fl-g').value, p: $('#fl-p').value, s: $('#fl-s').value, v: $('#fl-v').value, q: $('#fl-q').value.trim().toLowerCase(), sel };
+ }
+ function actMatch(x, f) {
+-  return (!f.sel || x.p.uid === f.sel.uid) && (!f.g || x.g === f.g) && (!f.p || x.a.prov === f.p) && (!f.s || situ(x.g, x.a)[0] === f.s)
++  return (!f.sel || x.p.uid === f.sel.uid) && (!f.g || x.g === f.g) && (!f.p || x.a.prov === f.p) && (!f.s || situ(x.g, x.a)[0] === f.s) && (!f.v || (x.a.val?.estado || 'Por validar') === f.v)
+     && (!f.q || [x.p.profile.nome, x.p.profile.org, x.a.local, x.a.tipo, x.a.titulo, x.a.dist].join(' ').toLowerCase().includes(f.q));
+ }
+ const dshort = d => { const x = new Date(d + 'T12:00:00'); return isNaN(x) ? d : `${x.getDate()} ${MESES[x.getMonth()]}`; };
+@@ -387,7 +397,7 @@ function renderVols(ppl, f) {
+   const o = $('#fl-o').value;
+   const L = ppl.map(p => ({ p, s: volStats(p) })).filter(({ p }) => {
+     const g = p.profile.grupo, ac = p.acts || [];
+-    return (!f.g || g === f.g) && (!f.p || p.profile.prov === f.p || ac.some(a => a.prov === f.p)) && (!f.s || ac.some(a => situ(g, a)[0] === f.s))
++    return (!f.g || g === f.g) && (!f.p || p.profile.prov === f.p || ac.some(a => a.prov === f.p)) && (!f.s || ac.some(a => situ(g, a)[0] === f.s)) && (!f.v || ac.some(a => (a.val?.estado || 'Por validar') === f.v))
+       && (!f.q || [p.profile.nome, p.profile.org, p.profile.cont, p.profile.email, p.profile.dist].join(' ').toLowerCase().includes(f.q));
+   });
+   const byName = (x, y) => (x.p.profile.nome || '').localeCompare(y.p.profile.nome || '', 'pt');
+@@ -446,6 +456,57 @@ function renderGal(f) {
+   $('#a-gal').innerHTML = h;
+ }
+ 
++/* ---------- Validação ---------- */
++function acharAct(id) { for (const p of all) for (const a of p.acts || []) if (a.id === id) return a; return null; }
++// Botões rápidos na linha da actividade: estado actual + ✓ ? ✕
++function vQuick(x) {
++  const e = valEst(x), [ic, cl] = VMETA[e];
++  return `<div class="vq"><span class="vstate ${cl}" title="${esc(e)}${x.v.nota ? ' — ' + esc(x.v.nota) : ''}">${ic} ${esc(VCURTO[e])}${x.v.nota ? ' \u{1F4AC}' : ''}</span>`
++    + `<span class="vbtns"><button type="button" class="vs-ok" data-vq="Validada" title="Validar" aria-label="Validar"${e === 'Validada' ? ' aria-pressed="true"' : ''}>✓</button>`
++    + `<button type="button" class="vs-q" data-vq="Pedido de esclarecimento" title="Pedir esclarecimento" aria-label="Pedir esclarecimento"${e === 'Pedido de esclarecimento' ? ' aria-pressed="true"' : ''}>?</button>`
++    + `<button type="button" class="vs-no" data-vq="Não aceite" title="Não aceitar" aria-label="Não aceitar"${e === 'Não aceite' ? ' aria-pressed="true"' : ''}>✕</button></span></div>`;
++}
++// Grava a validação (uma ou várias), actualiza logo o ecrã e permite anular.
++async function validar(ids, estado, nota) {
++  const antes = ids.map(id => { const a = acharAct(id); return [id, a ? { ...(a.val || {}) } : {}]; });
++  for (const id of ids) { const a = acharAct(id); if (a) a.val = { estado, nota: nota !== undefined ? nota : a.val?.nota }; }
++  renderAdmin();
++  try {
++    await api('/api/admin/validate', { method: 'POST', body: nota !== undefined ? { ids, estado, nota } : { ids, estado } });
++    const n = ids.length;
++    toast(n === 1 ? `${estado}${nota ? ' · comentário gravado' : ''}.` : `${n} actividades: ${estado}.`, false, async () => {
++      // Anular: repõe o estado e o comentário anteriores de cada actividade.
++      const grupos = {};
++      for (const [id, v] of antes) { const k = JSON.stringify([v.estado || 'Por validar', v.nota || '']); (grupos[k] ||= []).push(id); }
++      try {
++        for (const [k, l] of Object.entries(grupos)) { const [e, no] = JSON.parse(k); await api('/api/admin/validate', { method: 'POST', body: { ids: l, estado: e, nota: no } }); for (const id of l) { const a = acharAct(id); if (a) a.val = { estado: e, nota: no }; } }
++        renderAdmin(); toast('Validação anulada.');
++      } catch (err) { toast(err.message, true); }
++    });
++  } catch (err) {
++    for (const [id, v] of antes) { const a = acharAct(id); if (a) a.val = v; }
++    renderAdmin(); toast(err.message, true);
++  }
++}
++// Barra para validar várias actividades de uma vez.
++function bulkBar(F) {
++  const bar = $('#a-bulk');
++  if (!F.length) { bar.classList.add('hide'); return; }
++  const n = marcadas.size, porVal = F.filter(x => x.a.estado === 'Realizada' && complete(x.g, x.a) && valEst(x) === 'Por validar').length;
++  bar.classList.remove('hide');
++  bar.innerHTML = n
++    ? `<b>${n} ${n === 1 ? 'actividade seleccionada' : 'actividades seleccionadas'}</b>
++       <button class="btn sm vs-ok-b" data-bulk="Validada">✓ Validar</button>
++       <input id="bulk-nota" placeholder="Comentário (opcional) para esclarecimento / não aceite">
++       <button class="btn sm" data-bulk="Pedido de esclarecimento">? Pedir esclarecimento</button>
++       <button class="btn sm" data-bulk="Não aceite">✕ Não aceitar</button>
++       <button class="btn sm" data-bulk="Por validar">○ Voltar a "por validar"</button>
++       <button class="linkbtn" data-bulk="limpar">Limpar selecção</button>`
++    : `<span>Validar várias de uma vez: marque as caixas à esquerda ou</span>
++       <button class="btn sm" data-bulk="completas"${porVal ? '' : ' disabled'}>Seleccionar as completas por validar (${porVal})</button>
++       <button class="linkbtn" data-bulk="todas">Seleccionar todas as actividades da lista (${F.length})</button>`;
++}
++
+ function renderAdmin() {
+   koboInit();
+   const R = rows(), ppl = all;
+@@ -477,24 +538,28 @@ function renderAdmin() {
+   F.sort(f.sel ? porData : (x, y) => (x.p.profile.nome || '').localeCompare(y.p.profile.nome || '', 'pt') || x.p.uid.localeCompare(y.p.uid) || porData(x, y));
+   const grupos = {}; if (!f.sel) for (const x of F) (grupos[x.p.uid] ||= []).push(x);
+   let ultimo = null;
+-  let h = `<thead><tr><th>Data e hora</th><th>Participante</th><th>Actividade</th><th>Local</th><th>Situação</th><th class="num">Alcance</th><th>Evidências</th><th>Validação</th></tr></thead><tbody>`;
+-  if (!F.length) h += `<tr><td colspan="8" style="color:var(--mute);padding:24px 8px">${f.sel && !(f.sel.acts || []).length ? 'Este voluntário ainda não planificou nenhuma actividade.' : `Nenhuma actividade ${R.length ? 'corresponde aos filtros' : 'registada ainda'}.`}</td></tr>`;
++  const vis = F.filter(x => f.sel || !fechados.has(x.p.uid)).map(x => x.a.id);
++  const todasMarc = vis.length && vis.every(id => marcadas.has(id));
++  let h = `<thead><tr><th class="ck"><input type="checkbox" data-all aria-label="Seleccionar todas as actividades visíveis"${todasMarc ? ' checked' : ''}></th><th>Data e hora</th><th>Participante</th><th>Actividade</th><th>Local</th><th>Situação</th><th class="num">Alcance</th><th>Evidências</th><th>Validação</th></tr></thead><tbody>`;
++  if (!F.length) h += `<tr><td colspan="9" style="color:var(--mute);padding:24px 8px">${f.sel && !(f.sel.acts || []).length ? 'Este voluntário ainda não planificou nenhuma actividade.' : `Nenhuma actividade ${R.length ? 'corresponde aos filtros' : 'registada ainda'}.`}</td></tr>`;
+   for (const x of F) {
+     if (!f.sel && x.p.uid !== ultimo) {
+       ultimo = x.p.uid;
+       const lst = grupos[ultimo], st = volStats(x.p), fe = fechados.has(ultimo);
+-      h += `<tr class="grp${fe ? ' fech' : ''}" data-g="${esc(ultimo)}" tabindex="0" aria-expanded="${!fe}"><td colspan="8"><div class="gt"><span class="car">▾</span><b>${esc(x.p.profile.nome)}</b>`
++      h += `<tr class="grp${fe ? ' fech' : ''}" data-g="${esc(ultimo)}" tabindex="0" aria-expanded="${!fe}"><td colspan="9"><div class="gt"><span class="car">▾</span><b>${esc(x.p.profile.nome)}</b>`
+         + `<span class="m">${esc([G[x.g]?.n, x.p.profile.org, x.p.profile.prov].filter(Boolean).join(' · '))}</span>`
+         + `<span class="m">${lst.length} ${lst.length === 1 ? 'actividade' : 'actividades'}${lst.length !== st.n ? ` (de ${st.n})` : ''} · ${st.done} ${st.done === 1 ? 'realizada' : 'realizadas'} · <span class="pend${st.todo ? '' : ' zero'}">${st.todo} ${st.todo === 1 ? 'pendente' : 'pendentes'}</span></span>`
+         + `<span class="sp"></span><button class="linkbtn" data-ficha="${esc(ultimo)}">Ver ficha</button></div></td></tr>`;
+     }
+     if (!f.sel && fechados.has(x.p.uid)) continue;
+     const [s, c] = situ(x.g, x.a), key = x.a.id;
+-    h += `<tr class="x" data-k="${esc(key)}"><td>${esc(x.a.data)} ${esc(x.a.ini)}–${esc(x.a.fim)}</td><td>${esc(x.p.profile.nome)}<br><small style="color:var(--mute)">${esc(G[x.g]?.n || '')}</small></td><td>${esc(x.a.titulo)}<br><small style="color:var(--mute)">${esc(x.a.tipo)}</small></td><td>${esc(x.a.local)}<br><small style="color:var(--mute)">${esc([x.a.dist, x.a.prov].filter(Boolean).join(', '))}</small></td><td><span class="chip ${c}">${esc(s)}</span></td><td class="num">${x.a.estado === 'Realizada' ? fmt(reach(x.g, x.a)) : '–'}</td><td>${(x.a.ev || []).length ? evStrip(x.a.ev, 3, 'tiny') : '<span style="color:var(--mute)">0</span>'}</td><td>${esc(x.v.estado || 'Por validar')}${koboBadge(x.a)}</td></tr>`;
+-    if (open === key) h += `<tr class="det"><td colspan="8">${detail(x)}</td></tr>`;
++    h += `<tr class="x${marcadas.has(key) ? ' marc' : ''}" data-k="${esc(key)}"><td class="ck"><input type="checkbox" data-mk="${esc(key)}" aria-label="Seleccionar ${esc(x.a.titulo)}"${marcadas.has(key) ? ' checked' : ''}></td><td>${esc(x.a.data)} ${esc(x.a.ini)}–${esc(x.a.fim)}</td><td>${esc(x.p.profile.nome)}<br><small style="color:var(--mute)">${esc(G[x.g]?.n || '')}</small></td><td>${esc(x.a.titulo)}<br><small style="color:var(--mute)">${esc(x.a.tipo)}</small></td><td>${esc(x.a.local)}<br><small style="color:var(--mute)">${esc([x.a.dist, x.a.prov].filter(Boolean).join(', '))}</small></td><td><span class="chip ${c}">${esc(s)}</span></td><td class="num">${x.a.estado === 'Realizada' ? fmt(reach(x.g, x.a)) : '–'}</td><td>${(x.a.ev || []).length ? evStrip(x.a.ev, 3, 'tiny') : '<span style="color:var(--mute)">0</span>'}</td><td>${vQuick(x)}${koboBadge(x.a)}</td></tr>`;
++    if (open === key) h += `<tr class="det"><td colspan="9">${detail(x)}</td></tr>`;
+   }
+   $('#a-tab').innerHTML = h + '</tbody>';
++  for (const id of [...marcadas]) if (!R.some(x => x.a.id === id)) marcadas.delete(id);
+   }
++  bulkBar(vol && !f.sel || fot ? [] : R.filter(x => actMatch(x, f)));
+   let hp = `<thead><tr><th>Nome</th><th>Grupo</th><th>Organização / perfil</th><th>Província</th><th>Contacto</th><th class="num">Planif.</th><th class="num">Realiz.</th><th class="num">Complet.</th><th></th></tr></thead><tbody>`;
+   for (const p of ppl) {
+     const ac = p.acts || [], g = p.profile.grupo, d = ac.filter(a => a.estado === 'Realizada');
+@@ -518,8 +583,14 @@ function detail(x) {
+    ${ln ? `<div><b>Links:</b><br>${ln}</div>` : ''}
+    <div><b>Requisitos:</b> ${reqs(g, a).map(([l, o]) => `<span class="chip ${o ? 'c-ok' : 'c-warn'}">${esc(l)}</span>`).join(' ')}</div>
+    ${ev ? `<div class="evs">${ev}</div>` : '<div style="color:var(--mute)">Sem ficheiros carregados.</div>'}
+-   <div class="g2" style="align-items:end"><div><label>Validação</label><select data-vs>${opts(VAL, x.v.estado || 'Por validar')}</select></div><div><label>Comentário para o participante</label><input data-vn value="${esc(x.v.nota)}"></div></div>
+-   <div><button class="btn sm pri" data-vsave="${esc(a.id)}">Gravar validação</button></div></div>`;
++   <div class="vbox" data-vbox="${esc(a.id)}">
++    <div class="vbox-h"><b>Validação</b><span class="vstate ${VMETA[valEst(x)][1]}">${VMETA[valEst(x)][0]} ${esc(valEst(x))}</span></div>
++    <div class="vseg" role="radiogroup" aria-label="Estado da validação">${VAL.map(v => `<button type="button" role="radio" aria-checked="${valEst(x) === v}" class="${VMETA[v][1]}" data-vset="${esc(v)}">${VMETA[v][0]} ${esc(v)}</button>`).join('')}</div>
++    <label for="vn-${esc(a.id)}">Comentário para o participante <small>(aparece na página dele)</small></label>
++    <textarea id="vn-${esc(a.id)}" data-vn rows="2" placeholder="Ex.: Falta a lista de presença.">${esc(x.v.nota)}</textarea>
++    <div class="frases">${FRASES.map(t => `<button type="button" class="chipx" data-frase="${esc(t)}">${esc(t)}</button>`).join('')}</div>
++    <div class="row"><button class="btn sm pri" data-vsave="${esc(a.id)}">Gravar comentário</button><small style="color:var(--mute)">Os botões de estado gravam logo (com o comentário) · Ctrl+Enter grava só o comentário</small></div>
++   </div></div>`;
+ }
+ 
+ /* ---------- KoboToolbox ---------- */
+@@ -707,6 +778,7 @@ export function start() {
+   $('#fl-g').innerHTML = opts(Object.keys(G).map(k => [k, G[k].n]), '', 'Todos');
+   $('#fl-p').innerHTML = opts(PROV, '', 'Todas');
+   $('#fl-s').innerHTML = opts(SIT, '', 'Todas');
++  $('#fl-v').innerHTML = opts(VAL, '', 'Todas');
+ 
+   $('#f-login').addEventListener('submit', async e => {
+     e.preventDefault();
+@@ -764,14 +836,27 @@ export function start() {
+   });
+ 
+   $('#a-tab').addEventListener('click', async e => {
+-    const sv = e.target.closest('[data-vsave]');
+-    if (sv) {
+-      const id = sv.dataset.vsave, box = sv.closest('td');
+-      const estado = box.querySelector('[data-vs]').value, nota = box.querySelector('[data-vn]').value.trim();
+-      try { await api('/api/admin/validate', { method: 'POST', body: { id, estado, nota } }); for (const p of all) for (const a of p.acts) if (a.id === id) a.val = { estado, nota }; renderAdmin(); toast('Validação gravada.'); }
+-      catch (err) { toast(err.message, true); }
++    // Selecção para validar em grupo
++    const ck = e.target.closest('[data-mk]');
++    if (ck) { ck.checked ? marcadas.add(ck.dataset.mk) : marcadas.delete(ck.dataset.mk); renderAdmin(); return; }
++    if (e.target.closest('td.ck')) return;
++    const ta = e.target.closest('[data-all]');
++    if (ta) { const ids = [...$('#a-tab').querySelectorAll('[data-mk]')].map(i => i.dataset.mk); ta.checked ? ids.forEach(i => marcadas.add(i)) : ids.forEach(i => marcadas.delete(i)); renderAdmin(); return; }
++    // Validação rápida na linha (✓ ? ✕)
++    const vq = e.target.closest('[data-vq]');
++    if (vq) {
++      const id = vq.closest('tr').dataset.k, est = vq.dataset.vq;
++      await validar([id], est);
++      if (est !== 'Validada') { open = id; renderAdmin(); setTimeout(() => $(`#vn-${CSS.escape(id)}`)?.focus(), 30); }
+       return;
+     }
++    // Painel de validação dentro da actividade
++    const vs = e.target.closest('[data-vset]');
++    if (vs) { const box = vs.closest('[data-vbox]'); await validar([box.dataset.vbox], vs.dataset.vset, box.querySelector('[data-vn]').value.trim()); if (vs.dataset.vset !== 'Validada') setTimeout(() => $(`#vn-${CSS.escape(box.dataset.vbox)}`)?.focus(), 30); return; }
++    const fr = e.target.closest('[data-frase]');
++    if (fr) { const t = fr.closest('[data-vbox]').querySelector('[data-vn]'); t.value = (t.value.trim() ? t.value.trim() + ' ' : '') + fr.dataset.frase; t.focus(); return; }
++    const sv = e.target.closest('[data-vsave]');
++    if (sv) { const box = sv.closest('[data-vbox]'), id = box.dataset.vbox, a = acharAct(id); await validar([id], a?.val?.estado || 'Por validar', box.querySelector('[data-vn]').value.trim()); return; }
+     if (e.target.closest('.det')) return;
+     const fi = e.target.closest('[data-ficha]');
+     if (fi) { amode = 'vol'; abrirVol(fi.dataset.ficha); return; }
+@@ -780,6 +865,7 @@ export function start() {
+     const tr = e.target.closest('tr.x'); if (!tr) return; open = open === tr.dataset.k ? null : tr.dataset.k; renderAdmin();
+   });
+   $('#a-tab').addEventListener('keydown', e => {
++    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.matches('[data-vn]')) { e.preventDefault(); e.target.closest('[data-vbox]').querySelector('[data-vsave]').click(); return; }
+     const gr = e.target.closest('tr.grp'); if (!gr || (e.key !== 'Enter' && e.key !== ' ') || e.target.closest('button')) return;
+     e.preventDefault(); const u = gr.dataset.g; fechados.has(u) ? fechados.delete(u) : fechados.add(u); renderAdmin();
+     $(`#a-tab tr.grp[data-g="${CSS.escape(u)}"]`)?.focus();
+@@ -810,7 +896,18 @@ export function start() {
+     if (e.target.closest('[data-gx]')) { gsel = null; renderAdmin(); }
+   });
+   $('#fl-o').addEventListener('change', renderAdmin);
+-  for (const id of ['#fl-g', '#fl-p', '#fl-s']) $(id).addEventListener('change', renderAdmin);
++  for (const id of ['#fl-g', '#fl-p', '#fl-s', '#fl-v']) $(id).addEventListener('change', renderAdmin);
++  $('#a-bulk').addEventListener('click', async e => {
++    const b = e.target.closest('[data-bulk]'); if (!b) return;
++    const k = b.dataset.bulk, f = filtros(), F = rows().filter(x => actMatch(x, f));
++    if (k === 'limpar') { marcadas.clear(); return renderAdmin(); }
++    if (k === 'completas') { F.filter(x => x.a.estado === 'Realizada' && complete(x.g, x.a) && valEst(x) === 'Por validar').forEach(x => marcadas.add(x.a.id)); return renderAdmin(); }
++    if (k === 'todas') { F.forEach(x => marcadas.add(x.a.id)); return renderAdmin(); }
++    const ids = [...marcadas]; if (!ids.length) return;
++    let nota;
++    if (k !== 'Validada') { nota = $('#bulk-nota').value.trim() || undefined; }
++    await validar(ids, k, nota); marcadas.clear(); renderAdmin();
++  });
+   $('#fl-q').addEventListener('input', renderAdmin);
+   $('#me-pdf-plan').onclick = () => pdfMeu('plan');
+   $('#me-pdf-rep').onclick = () => pdfMeu('rep');
