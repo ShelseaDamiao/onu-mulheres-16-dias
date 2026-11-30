@@ -136,3 +136,22 @@ tr.x{cursor:pointer}tr.x:hover{background:var(--panel)}
 /* Estado do envio para o Kobo */
 .kb{font-weight:600}.kb-ok{color:var(--ok)}.kb-erro{color:var(--bad)}.kb-pendente{color:var(--warn)}
 #k-sync{margin-left:8px}
+/* Painel: vista por voluntário */
+#a-filt{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.seg{display:inline-flex;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}
+.seg button{border:0;background:transparent;color:var(--mute);font:700 15px Archivo,sans-serif;padding:8px 14px;border-radius:9px;min-height:40px;cursor:pointer}
+.seg button[aria-selected=true]{background:var(--or);color:var(--or-ink)}
+.seg button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+tr.vx{cursor:pointer}tr.vx:hover{background:var(--panel)}
+tr.vx td:first-child b{font-size:16px}
+.vbar{display:flex;height:8px;border-radius:5px;overflow:hidden;background:var(--line);min-width:90px;margin-top:6px}
+.vbar i{display:block;height:100%}.vbar .v-ok{background:var(--ok)}.vbar .v-warn{background:var(--warn)}.vbar .v-plan{background:var(--mute);opacity:.45}
+.pend{display:inline-block;font-weight:800;color:var(--warn)}.pend.zero{color:var(--mute);font-weight:600}
+.vhead{display:grid;gap:12px;margin:4px 0 16px}
+.vhead .top{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.vhead h2{font-size:clamp(22px,3vw,28px)}
+.vhead .meta{color:var(--mute);margin-top:4px}
+.vhead .stats{margin:0}
+.vhead .nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.back{background:none;border:0;color:var(--blue);font:600 15px "Source Sans 3",sans-serif;cursor:pointer;padding:6px 0;min-height:40px}
+#a-tab.vsel th:nth-child(2),#a-tab.vsel tr.x td:nth-child(2){display:none}

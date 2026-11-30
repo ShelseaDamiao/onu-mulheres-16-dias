@@ -96,22 +96,36 @@ export const MARKUP = `
       <div class="card"><h3>Actividades por tipo</h3><div class="bars" id="a-type"></div></div>
     </div>
     <div class="row" style="margin:8px 0 12px">
-      <h2>Todas as actividades</h2><span class="sp"></span>
+      <div class="seg" role="tablist" aria-label="Vista do painel">
+        <button role="tab" id="a-mode-vol" aria-selected="true">Por voluntário</button>
+        <button role="tab" id="a-mode-all" aria-selected="false">Todas as actividades</button>
+      </div>
+      <span class="sp"></span>
       <button class="btn sm" id="b-ref">Actualizar</button>
       <a class="btn sm" href="/api/admin/csv?t=acts" style="text-decoration:none">Descarregar CSV (actividades)</a>
       <a class="btn sm" href="/api/admin/csv?t=ppl" style="text-decoration:none">Descarregar CSV (participantes)</a>
       <button class="btn sm pdf" id="a-pdf-plan" title="PDF das actividades, segundo os filtros abaixo">Actividades</button>
       <button class="btn sm pdf" id="a-pdf-rep" title="PDF do relatório das actividades realizadas, segundo os filtros abaixo">Relatório</button>
     </div>
-    <div class="g4" style="margin-bottom:10px">
+    <div class="g4" id="a-filt" style="margin-bottom:10px">
       <div><label for="fl-g">Grupo</label><select id="fl-g"></select></div>
       <div><label for="fl-p">Província</label><select id="fl-p"></select></div>
       <div><label for="fl-s">Situação</label><select id="fl-s"></select></div>
       <div><label for="fl-q">Pesquisar</label><input id="fl-q" placeholder="Nome, local, tipo…"></div>
+      <div id="fl-o-box"><label for="fl-o">Ordenar voluntários</label><select id="fl-o">
+        <option value="pend">Mais pendências primeiro</option>
+        <option value="nome">Nome (A–Z)</option>
+        <option value="acts">Mais actividades primeiro</option>
+        <option value="sem">Sem actividades primeiro</option>
+      </select></div>
     </div>
-    <div class="scroll"><table class="stack" id="a-tab"></table></div>
-    <h2 style="margin-top:32px">Participantes</h2>
-    <div class="scroll"><table class="stack" id="a-ppl"></table></div>
+    <div id="a-vhead"></div>
+    <div class="scroll" id="a-vol-box"><table class="stack" id="a-vol"></table></div>
+    <div class="scroll" id="a-tab-box"><table class="stack" id="a-tab"></table></div>
+    <div id="a-ppl-box">
+      <h2 style="margin-top:32px">Participantes</h2>
+      <div class="scroll"><table class="stack" id="a-ppl"></table></div>
+    </div>
     <h2 style="margin-top:32px">Dados do KoboToolbox</h2>
     <div class="card">
       <div class="row" style="align-items:end">
