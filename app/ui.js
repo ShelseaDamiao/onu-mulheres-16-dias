@@ -3,7 +3,7 @@ import { upload } from '@vercel/blob/client';
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const G = {
-  A: { n: 'Activista / Líder comunitário sentinela', types: ['Sessão em mercado', 'Sessão em universidade / escola', 'Sessão em paragem de chapa / terminal', 'Roda de conversa comunitária', 'Sessão em igreja / mesquita'], req: 'Lista de presença assinada + pelo menos 3 fotografias' },
+  A: { n: 'Activista / Líder comunitário sentinela', types: ['Sessão em mercado', 'Sessão em universidade / escola', 'Sessão em paragem de chapa / terminal', 'Roda de conversa comunitária', 'Sessão em igreja / mesquita'], req: 'Lista de presença assinada + fotografias' },
   B: { n: 'Jornalista / Comunicador', types: ['Programa de rádio', 'Debate (rádio, TV ou presencial)', 'Vídeo / reportagem', 'Artigo / peça escrita', 'Cobertura de evento'], req: 'Link ou ficheiro da peça (áudio/vídeo/PDF) + pelo menos 1 fotografia + audiência estimada' },
   C: { n: 'Influenciador(a) digital', types: ['Amplificação de Orange Talk', 'Publicação própria (vídeo / reel)', 'Live / transmissão', 'Série de stories / publicações', 'Participação em evento'], req: 'Link de cada publicação + pelo menos 1 captura de ecrã com métricas' },
 };
@@ -32,7 +32,7 @@ function dlabel(d) { if (!d) return 'Sem data'; const x = new Date(d + 'T12:00:0
 const links = a => String(a.r?.links || '').split(/\s+/).filter(x => /^https?:\/\//.test(x));
 const cnt = (a, k) => (a.ev || []).filter(e => e.k === k).length;
 function reqs(g, a) {
-  if (g === 'A') return [['Lista de presença', cnt(a, 'lista') >= 1], ['3 fotografias (' + cnt(a, 'foto') + ')', cnt(a, 'foto') >= 3], ['Relato preenchido', !!a.r?.desc]];
+  if (g === 'A') return [['Lista de presença', cnt(a, 'lista') >= 1], ['Fotografias (' + cnt(a, 'foto') + ')', cnt(a, 'foto') >= 1], ['Relato preenchido', !!a.r?.desc]];
   if (g === 'B') return [['Link ou ficheiro da peça', links(a).length + cnt(a, 'media') >= 1], ['1 fotografia', cnt(a, 'foto') >= 1], ['Audiência estimada', num(a.r?.aud) > 0], ['Relato preenchido', !!a.r?.desc]];
   return [['Link da publicação', links(a).length >= 1], ['Captura de métricas', cnt(a, 'captura') >= 1], ['Relato preenchido', !!a.r?.desc]];
 }
@@ -198,7 +198,6 @@ function render() {
   const rl = g === 'A' ? 'Pessoas alcançadas' : g === 'B' ? 'Audiência estimada' : 'Visualizações';
   $('#me-stats').innerHTML = [[acts.length, 'Planificadas'], [done.length, 'Realizadas'], [comp.length, 'Com evidências completas'], [pend.length, 'Por reportar'], [fmt(done.reduce((s, a) => s + reach(g, a), 0)), rl]]
     .map(([n, l]) => `<div class="stat"><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join('');
-  $('#me-req').innerHTML = `<b>Evidências exigidas por actividade:</b> ${esc(G[g]?.req || '')}. Relate cada actividade até 48 horas depois.`;
   if (!acts.length) { $('#me-list').innerHTML = `<div class="empty"><h3>Ainda não planificou nenhuma actividade</h3><p>Carregue em “+ Nova actividade” e indique o quê, onde e quando. Prazo para o plano completo: 27 de Novembro.</p></div>`; return; }
   let last = '', h = '';
   for (const a of sortActs(acts)) {
@@ -278,7 +277,7 @@ function repDlg(id) {
   const nf = (k, l) => `<div><label for="q-${k}">${l}</label><input type="number" min="0" inputmode="numeric" id="q-${k}" value="${esc(r[k] ?? '')}"></div>`;
   const reachF = g === 'A' ? `<fieldset><legend>Participantes alcançados</legend><div class="g4">${nf('m', 'Mulheres')}${nf('h', 'Homens')}${nf('rp', 'Raparigas')}${nf('ro', 'Rapazes')}</div><div class="g2">${nf('enc', 'Casos encaminhados <small>(sem dados pessoais)</small>')}${nf('mat', 'Materiais distribuídos')}</div></fieldset>`
     : g === 'B' ? `<fieldset><legend>Emissão e audiência</legend><div class="g2"><div><label for="q-meio">Órgão / programa</label><input id="q-meio" value="${esc(r.meio)}"></div><div><label for="q-emi">Data e hora de emissão</label><input id="q-emi" value="${esc(r.emi)}" placeholder="Ex.: 28/11, 18h00"></div>${nf('aud', 'Audiência estimada')}${nf('conv', 'Convidados / oradores')}</div></fieldset>`
-      : `<fieldset><legend>Métricas (48 h após publicar)</legend><div class="g4">${nf('views', 'Visualizações')}${nf('alc', 'Alcance')}${nf('int', 'Interacções')}${nf('part', 'Partilhas')}</div></fieldset>`;
+      : `<fieldset><legend>Métricas</legend><div class="g4">${nf('views', 'Visualizações')}${nf('alc', 'Alcance')}${nf('int', 'Interacções')}${nf('part', 'Partilhas')}</div></fieldset>`;
   openDlg(`<h2>Relato e evidências</h2><p style="margin:0;color:var(--mute)">${esc(a.titulo)} · ${esc(dlabel(a.data))}, ${esc(a.ini)}–${esc(a.fim)} · ${esc(a.local)}</p>
   <form id="f-rep">
    <label for="q-est">Situação</label><select id="q-est">${opts(EST, a.estado || 'Planificada')}</select>

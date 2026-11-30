@@ -85,7 +85,6 @@ export const MARKUP = `
       <button class="btn pri" id="b-new">+ Nova actividade</button>
     </div>
     <div class="stats" id="me-stats"></div>
-    <div id="me-req" class="note"></div>
     <div id="me-list"></div>
   </section>
 
