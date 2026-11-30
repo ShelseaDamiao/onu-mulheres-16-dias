@@ -102,8 +102,8 @@ export const MARKUP = `
       </div>
       <span class="sp"></span>
       <button class="btn sm" id="b-ref">Actualizar</button>
-      <a class="btn sm" href="/api/admin/csv?t=acts" style="text-decoration:none">Descarregar CSV (actividades)</a>
-      <a class="btn sm" href="/api/admin/csv?t=ppl" style="text-decoration:none">Descarregar CSV (participantes)</a>
+      <a class="btn sm" href="/api/admin/csv?t=acts" style="text-decoration:none">Descarregar Excel (actividades)</a>
+      <a class="btn sm" href="/api/admin/csv?t=ppl" style="text-decoration:none">Descarregar Excel (participantes)</a>
       <button class="btn sm pdf" id="a-pdf-plan" title="PDF das actividades, segundo os filtros abaixo">Actividades</button>
       <button class="btn sm pdf" id="a-pdf-rep" title="PDF do relatório das actividades realizadas, segundo os filtros abaixo">Relatório</button>
     </div>
