@@ -39,6 +39,7 @@ export const MARKUP = `
         <form id="f-new">
           <label for="n-nome">Nome completo</label><input id="n-nome" required>
           <label for="n-grupo">Grupo</label><select id="n-grupo" required></select>
+          <label for="n-ag">Agência responsável <small>(agência da ONU que o(a) acompanha)</small></label><select id="n-ag" required></select>
           <div class="g2">
             <div><label for="n-org">Organização / órgão / perfil</label><input id="n-org"></div>
             <div><label for="n-cont">Telefone <small>(usado para entrar)</small></label><input id="n-cont" type="tel" inputmode="tel" required autocomplete="tel" placeholder="ex.: 84 123 4567"></div>
@@ -63,6 +64,7 @@ export const MARKUP = `
       <form id="f-reg">
         <label for="r-nome">Nome completo</label><input id="r-nome" required>
         <label for="r-grupo">Grupo</label><select id="r-grupo" required></select>
+        <label for="r-ag">Agência responsável</label><select id="r-ag" required></select>
         <div class="g2">
           <div><label for="r-org">Organização / órgão / perfil</label><input id="r-org"></div>
           <div><label for="r-cont">Telefone <small>(não editável)</small></label><input id="r-cont" disabled></div>
@@ -106,6 +108,7 @@ export const MARKUP = `
       <button class="btn sm pdf" id="a-pdf-rep" title="PDF do relatório das actividades realizadas, segundo os filtros abaixo">Relatório</button>
     </div>
     <div class="g4" id="a-filt" style="margin-bottom:10px">
+      <div><label for="fl-a">Agência</label><select id="fl-a"></select></div>
       <div><label for="fl-g">Grupo</label><select id="fl-g"></select></div>
       <div><label for="fl-p">Província</label><select id="fl-p"></select></div>
       <div><label for="fl-s">Situação</label><select id="fl-s"></select></div>
@@ -131,6 +134,7 @@ export const MARKUP = `
     <div class="cols" style="margin-top:32px">
       <div class="card"><h3>Actividades por província</h3><div class="bars" id="a-prov"></div></div>
       <div class="card"><h3>Actividades por tipo</h3><div class="bars" id="a-type"></div></div>
+      <div class="card"><h3>Voluntários por agência</h3><div class="bars" id="a-ag"></div></div>
     </div>
     <div id="k-box" class="hide">
     <h2 style="margin-top:32px">Dados do KoboToolbox</h2>
