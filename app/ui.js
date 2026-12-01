@@ -482,6 +482,73 @@ function abrirVol(uid) {
 }
 function fecharVol() { avol = null; open = null; $('#fl-q').value = volQ; renderAdmin(); }
 function setMode(m) { amode = m; open = null; if (m === 'fot') gsel = null; renderAdmin(); }
+
+/* ---------- Calendário (painel da equipa) ---------- */
+// Mês visível e dia escolhido. Começa no mês de hoje (ou Novembro de 2026, antes da campanha).
+let calMes = null, calDia = null;
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const MESES_L = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const CAMP = ['2026-11-25', '2026-12-10'];
+const GCOR = { A: 'cg-a', B: 'cg-b', C: 'cg-c' };
+const waNum = p => String(p.wa || p.cont || '').replace(/\D/g, '');
+// Voluntários diferentes na mesma província no mesmo dia: oportunidade de coordenação.
+function coordDia(lista) {
+  const porProv = {};
+  for (const x of lista) { const k = x.a.prov || 'Sem província'; (porProv[k] ||= new Map()).set(x.p.uid, x.p); }
+  return Object.entries(porProv).filter(([, m]) => m.size > 1).map(([prov, m]) => ({ prov, ppl: [...m.values()] }));
+}
+function renderCal(f) {
+  if (!calMes) { const t = today(); calMes = t >= '2026-11' ? t.slice(0, 7) : '2026-11'; }
+  const F = rows().filter(x => actMatch(x, { ...f, sel: null }));
+  const porDia = {}; let semData = 0;
+  for (const x of F) { if (x.a.data) (porDia[x.a.data] ||= []).push(x); else semData++; }
+  for (const k in porDia) porDia[k].sort((x, y) => (x.a.ini || '99').localeCompare(y.a.ini || '99'));
+  const [Y, Mo] = calMes.split('-').map(Number), first = new Date(Y, Mo - 1, 1), dias = new Date(Y, Mo, 0).getDate();
+  const off = (first.getDay() + 6) % 7; // semana começa à segunda-feira
+  const hoje = today();
+  if (!calDia || calDia.slice(0, 7) !== calMes) calDia = hoje.slice(0, 7) === calMes ? hoje : Object.keys(porDia).filter(d => d.startsWith(calMes)).sort()[0] || `${calMes}-01`;
+  const doMes = Object.keys(porDia).filter(d => d.startsWith(calMes)).reduce((s, d) => s + porDia[d].length, 0);
+  let h = `<div class="cal-top"><div class="cal-nav"><button class="btn sm" data-cm="-1" aria-label="Mês anterior">‹</button><h2>${MESES_L[Mo - 1]} ${Y}</h2><button class="btn sm" data-cm="1" aria-label="Mês seguinte">›</button><button class="btn sm" data-cm="0">Hoje</button></div>
+   <div class="cal-leg"><span><i class="cg-a"></i>Mobilização comunitária</span><span><i class="cg-b"></i>Jornalistas</span><span><i class="cg-c"></i>Influenciadores</span><span><i class="cg-k"></i>Possível coordenação</span></div></div>
+   <p class="cal-sub">${doMes} ${doMes === 1 ? 'actividade' : 'actividades'} neste mês${semData ? ` · <button class="linkbtn" data-semdata>${semData} sem data</button>` : ''} · O calendário segue os filtros acima. Clique num dia para ver o detalhe e os contactos.</p>
+   <div class="cal" role="grid" aria-label="Calendário de ${MESES_L[Mo - 1]} ${Y}"><div class="cal-h" role="row">${['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map(d => `<div role="columnheader">${d}</div>`).join('')}</div><div class="cal-g">`;
+  for (let i = 0; i < off; i++) h += '<div class="cal-d vazio" aria-hidden="true"></div>';
+  for (let d = 1; d <= dias; d++) {
+    const k = `${calMes}-${String(d).padStart(2, '0')}`, L = porDia[k] || [], co = coordDia(L);
+    const cls = ['cal-d', k === hoje ? 'hoje' : '', k === calDia ? 'sel' : '', k >= CAMP[0] && k <= CAMP[1] ? 'camp' : '', L.length ? 'tem' : ''].filter(Boolean).join(' ');
+    h += `<button type="button" class="${cls}" data-dia="${k}" aria-pressed="${k === calDia}" aria-label="${esc(dlabel(k))}: ${L.length} ${L.length === 1 ? 'actividade' : 'actividades'}${co.length ? ', possível coordenação' : ''}">
+      <span class="n">${d}${co.length ? '<span class="k" title="Vários voluntários na mesma província">●</span>' : ''}</span>
+      ${L.length ? `<span class="cnt">${L.length}</span>` : ''}
+      <span class="ev-l">${L.slice(0, 3).map(x => `<span class="ci ${GCOR[x.g] || ''}">${esc(x.a.ini || '')} ${esc((x.p.profile.nome || '').split(' ')[0])} · ${esc(x.a.titulo || x.a.tipo)}</span>`).join('')}${L.length > 3 ? `<span class="mais">+${L.length - 3} mais</span>` : ''}</span></button>`;
+  }
+  h += '</div></div>';
+  // Detalhe do dia escolhido
+  const L = porDia[calDia] || [], co = coordDia(L);
+  h += `<section class="cal-dia card" aria-live="polite"><h3>${esc(dlabel(calDia))} <small>· ${L.length} ${L.length === 1 ? 'actividade' : 'actividades'}</small></h3>`;
+  if (co.length) h += `<div class="coord"><h4>Possível coordenação</h4><p>Estes voluntários têm actividades no mesmo dia e na mesma província. Pode pô-los em contacto para coordenarem ou juntarem esforços.</p>${co.map(c => `<div class="coord-p"><b>${esc(c.prov)}</b> · ${c.ppl.length} voluntários
+     <ul>${c.ppl.map(p => `<li><span>${esc(p.profile.nome)} <small>(${esc(G[p.profile.grupo]?.n || '')})</small></span> <span class="cc">Tel. ${esc(telFmt(p.profile.cont))}${waNum(p.profile).length >= 9 ? ` · <a class="wa" href="https://wa.me/${esc(waNum(p.profile))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</span></li>`).join('')}</ul>
+     <button class="btn sm" data-copia="${esc(c.ppl.map(p => `${p.profile.nome} (${G[p.profile.grupo]?.n || ''}) – ${telFmt(p.profile.cont)}`).join('\n'))}" data-cprov="${esc(c.prov)}">Copiar contactos do grupo</button></div>`).join('')}</div>`;
+  h += L.length ? `<ul class="cal-list">${L.map(x => `<li class="${GCOR[x.g] || ''}"><div class="hr">${esc(x.a.ini || '--:--')}<small>${esc(x.a.fim ? 'até ' + x.a.fim : '')}</small></div><div>
+     <b>${esc(x.a.titulo || x.a.tipo)}</b> <span class="chip ${situ(x.g, x.a)[1]}">${esc(situ(x.g, x.a)[0])}</span>${chipGrupo(x.a)}
+     <div class="m">${esc(x.a.tipo)} · ${esc([x.a.local, x.a.dist, x.a.prov].filter(Boolean).join(', '))}</div>
+     <div class="m"><b>${esc(x.p.profile.nome)}</b> · ${esc(G[x.g]?.n || '')} · Tel. ${esc(telFmt(x.p.profile.cont))}${waNum(x.p.profile).length >= 9 ? ` · <a class="wa" href="https://wa.me/${esc(waNum(x.p.profile))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div>
+     ${x.a.emgrupo && x.a.membros?.length ? `<div class="m">Em grupo com: ${esc(membrosTxt(x.a))}</div>` : ''}
+     <div class="row" style="margin-top:6px"><button class="btn sm" data-cver="${esc(x.a.id)}">Ver detalhe</button><button class="btn sm" data-ficha="${esc(x.p.uid)}">Ficha do voluntário</button></div></div></li>`).join('')}</ul>`
+    : '<p style="color:var(--mute);margin:8px 0 0">Nenhuma actividade neste dia.</p>';
+  $('#a-cal').innerHTML = h + '</section>';
+}
+function calClick(e) {
+  const m = e.target.closest('[data-cm]');
+  if (m) { const v = +m.dataset.cm; if (!v) { calMes = today().slice(0, 7); calDia = today(); } else { const [y, mo] = calMes.split('-').map(Number); calMes = iso(new Date(y, mo - 1 + v, 1)).slice(0, 7); calDia = null; } return renderAdmin(); }
+  const d = e.target.closest('[data-dia]');
+  if (d) { calDia = d.dataset.dia; renderAdmin(); $('#a-cal .cal-dia')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
+  const c = e.target.closest('[data-copia]');
+  if (c) { navigator.clipboard?.writeText(`Coordenação – ${dlabel(calDia)} – ${c.dataset.cprov}\n${c.dataset.copia}`).then(() => toast('Contactos copiados. Pode colá-los numa mensagem ou grupo de WhatsApp.'), () => toast('Não foi possível copiar.', true)); return; }
+  const v = e.target.closest('[data-cver]');
+  if (v) { amode = 'all'; open = v.dataset.cver; renderAdmin(); const tr = $(`#a-tab tr.x[data-k="${CSS.escape(open)}"]`); tr?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+  const fi = e.target.closest('[data-ficha]'); if (fi) { amode = 'vol'; abrirVol(fi.dataset.ficha); return; }
+  if (e.target.closest('[data-semdata]')) { amode = 'all'; renderAdmin(); }
+}
 // Galeria: fotografias e vídeos das evidências, agrupados por participante (segue os filtros do painel).
 function renderGal(f) {
   const fotoOuVideo = e => ['img', 'heic', 'video'].includes(evKind(e.type));
@@ -571,19 +638,21 @@ function renderAdmin() {
     .map(([n, l]) => `<div class="stat"><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join('');
   const bp = {}, bt = {}; for (const x of R) { bp[x.a.prov || '—'] = (bp[x.a.prov || '—'] || 0) + 1; bt[x.a.tipo || '—'] = (bt[x.a.tipo || '—'] || 0) + 1; }
   bars($('#a-prov'), bp); bars($('#a-type'), bt);
-  const f = filtros(), vol = amode === 'vol', fot = amode === 'fot';
+  const f = filtros(), vol = amode === 'vol', fot = amode === 'fot', cal = amode === 'cal';
   if (vol && avol && !f.sel) avol = null;
-  for (const m of ['vol', 'all', 'fot']) $('#a-mode-' + m).setAttribute('aria-selected', amode === m);
+  for (const m of ['vol', 'all', 'cal', 'fot']) $('#a-mode-' + m).setAttribute('aria-selected', amode === m);
   $('#fl-o-box').classList.toggle('hide', !vol || !!f.sel);
   $('#a-vol-box').classList.toggle('hide', !vol || !!f.sel);
-  $('#a-tab-box').classList.toggle('hide', fot || (vol && !f.sel));
+  $('#a-tab-box').classList.toggle('hide', fot || cal || (vol && !f.sel));
   $('#a-gal').classList.toggle('hide', !fot);
+  $('#a-cal').classList.toggle('hide', !cal);
   $('#a-ppl-box').classList.toggle('hide', amode !== 'all');
   $('#a-vhead').innerHTML = f.sel ? volHead(f.sel) : '';
   $('#a-tab').classList.toggle('vsel', !!f.sel);
   $('#a-tab').classList.toggle('grpd', !f.sel);
   $('#fl-q').placeholder = vol && !f.sel ? 'Nome, organização, contacto…' : 'Nome, local, tipo…';
   if (fot) renderGal(f);
+  else if (cal) renderCal(f);
   else if (vol && !f.sel) renderVols(ppl, f);
   else {
   const F = R.filter(x => actMatch(x, f));
@@ -613,7 +682,7 @@ function renderAdmin() {
   $('#a-tab').innerHTML = h + '</tbody>';
   for (const id of [...marcadas]) if (!R.some(x => x.a.id === id)) marcadas.delete(id);
   }
-  bulkBar(vol && !f.sel || fot ? [] : R.filter(x => actMatch(x, f)));
+  bulkBar(vol && !f.sel || fot || cal ? [] : R.filter(x => actMatch(x, f)));
   let hp = `<thead><tr><th>Nome</th><th>Grupo</th><th>Organização / perfil</th><th>Província</th><th>Contacto</th><th class="num">Planif.</th><th class="num">Realiz.</th><th class="num">Complet.</th><th></th></tr></thead><tbody>`;
   for (const p of ppl) {
     const ac = p.acts || [], g = p.profile.grupo, d = ac.filter(a => a.estado === 'Realizada');
@@ -969,6 +1038,8 @@ export function start() {
   $('#a-mode-vol').onclick = () => setMode('vol');
   $('#a-mode-all').onclick = () => setMode('all');
   $('#a-mode-fot').onclick = () => setMode('fot');
+  $('#a-mode-cal').onclick = () => setMode('cal');
+  $('#a-cal').addEventListener('click', calClick);
   $('#a-gal').addEventListener('click', e => {
     const fi = e.target.closest('[data-ficha]'); if (fi) { amode = 'vol'; abrirVol(fi.dataset.ficha); return; }
     if (e.target.closest('[data-gx]')) { gsel = null; renderAdmin(); }
