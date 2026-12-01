@@ -1,5 +1,6 @@
 import { sql, ensure } from '@/lib/db';
 import { getSession } from '@/lib/auth';
+import { AGENCIAS } from '@/lib/util';
 import { ok, fail, str, normTel, normEmail, publicProfile, GRUPOS, PROV } from '@/lib/util';
 
 export async function GET() {
@@ -32,5 +33,6 @@ export async function PUT(req) {
     if (exe.length) return fail('Este e-mail já está noutro registo.', 409);
   }
   await sql()`UPDATE participants SET nome = ${str(b.nome, 120)}, grupo = ${b.grupo}, org = ${str(b.org, 160)}, prov = ${b.prov}, dist = ${str(b.dist, 120)}, email = ${email || null}, whatsapp = ${whatsapp} WHERE id = ${s.pid}`;
+  if (AGENCIAS.includes(b.ag)) await sql()`UPDATE participants SET agencia = ${b.ag} WHERE id = ${s.pid}`;
   return ok({ ok: true, email, wa: whatsapp });
 }
