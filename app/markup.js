@@ -91,10 +91,6 @@ export const MARKUP = `
 
   <section id="v-admin" class="hide">
     <div class="stats" id="a-stats"></div>
-    <div class="cols">
-      <div class="card"><h3>Actividades por província</h3><div class="bars" id="a-prov"></div></div>
-      <div class="card"><h3>Actividades por tipo</h3><div class="bars" id="a-type"></div></div>
-    </div>
     <div class="row" style="margin:8px 0 12px">
       <div class="seg" role="tablist" aria-label="Vista do painel">
         <button role="tab" id="a-mode-vol" aria-selected="true">Por voluntário</button>
@@ -131,6 +127,10 @@ export const MARKUP = `
     <div id="a-ppl-box">
       <h2 style="margin-top:32px">Participantes</h2>
       <div class="scroll"><table class="stack" id="a-ppl"></table></div>
+    </div>
+    <div class="cols" style="margin-top:32px">
+      <div class="card"><h3>Actividades por província</h3><div class="bars" id="a-prov"></div></div>
+      <div class="card"><h3>Actividades por tipo</h3><div class="bars" id="a-type"></div></div>
     </div>
     <div id="k-box" class="hide">
     <h2 style="margin-top:32px">Dados do KoboToolbox</h2>
