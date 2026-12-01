@@ -1,4 +1,5 @@
 import { upload } from '@vercel/blob/client';
+import { initLang, tr, lang } from './i18n';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -546,6 +547,7 @@ function renderCal(f) {
   if (!calDia || calDia < ini || calDia > fim) calDia = hoje >= ini && hoje <= fim ? hoje : noPer[0] || ini;
   let h = `<div class="cal-top"><div class="cal-nav"><button class="btn sm" data-cm="-1" aria-label="${calVista === 'sem' ? 'Semana anterior' : 'Mês anterior'}">‹</button><h2>${titulo}</h2><button class="btn sm" data-cm="1" aria-label="${calVista === 'sem' ? 'Semana seguinte' : 'Mês seguinte'}">›</button><button class="btn sm" data-cm="0">Hoje</button></div>
     <div class="seg" role="tablist" aria-label="Vista do calendário">${[['sem', 'Semana'], ['mes', 'Mês'], ['lista', 'Lista dia a dia']].map(([k, l]) => `<button role="tab" data-cv="${k}" aria-selected="${calVista === k}">${l}</button>`).join('')}</div></div>
+   <div class="cal-dl"><button class="btn sm pdf" data-cpdf>Descarregar calendário (PDF)</button><button class="btn sm" data-cics>Exportar para Outlook / Google (.ics)</button></div>
    <div class="cal-sum"><b>${noPer.reduce((s, k) => s + porDia[k].length, 0)} actividades ${calVista === 'sem' ? 'nesta semana' : 'neste mês'}</b>${resumo(tot)}${semData ? `<button class="linkbtn" data-semdata>${semData} sem data</button>` : ''}</div>
    <div class="cal-leg"><span><i class="lg st-ok"></i>Realizada</span><span><i class="lg st-plan"></i>Prevista</span><span><i class="lg st-late"></i>Por reportar (data já passou)</span><span><i class="lg st-no"></i>Adiada / cancelada</span><span class="sepl"></span><span><i class="dot cg-a"></i>Mobilização comunitária</span><span><i class="dot cg-b"></i>Jornalistas</span><span><i class="dot cg-c"></i>Influenciadores</span><span><i class="dot cg-k"></i>Possível coordenação</span></div>`;
   const cabDia = (k, L, co) => { const d = dOf(k); return `<button type="button" class="wd-h${k === hoje ? ' hoje' : ''}${k === calDia ? ' sel' : ''}" data-dia="${k}"><span class="wd-n">${DSEM[d.getDay()]} <b>${d.getDate()}</b> ${MESES[d.getMonth()]}${co.length ? ' <span class="k" title="Vários voluntários na mesma província">●</span>' : ''}</span><span class="wd-c">${L.length ? resumo(contas(L), true) : '<span class="cs vazio">sem actividades</span>'}</span></button>`; };
@@ -588,9 +590,99 @@ function renderCal(f) {
     h += '</section>';
   }
   $('#a-cal').innerHTML = h;
+  calPer = { ini, fim, titulo, porDia, F };
+}
+let calPer = null;
+// Calendário em PDF: período visível (semana ou mês), dia a dia, com estado e contactos.
+async function calPDF() {
+  if (!calPer) return;
+  const { ini, fim, titulo, porDia } = calPer, dias = Object.keys(porDia).filter(k => k >= ini && k <= fim).sort();
+  toast('A preparar o PDF…');
+  try {
+    const [{ jsPDF }, { default: autoTable }, logo] = await Promise.all([import('jspdf'), import('jspdf-autotable'), logoData()]);
+    const doc = pdfTr(new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' }));
+    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 12;
+    const cab = () => {
+      doc.setFillColor(...PDF_LARANJA); doc.rect(0, 0, W, 3, 'F');
+      if (logo) { const h = 13, w = h * logo.w / logo.h; doc.addImage(logo.url, 'PNG', M, 6, w, h); }
+      doc.setTextColor(...PDF_TINTA); doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.text('Calendário das actividades', W - M, 11, { align: 'right' });
+      doc.setTextColor(...PDF_CINZA); doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(titulo, W - M, 16.5, { align: 'right' });
+      doc.setDrawColor(219, 229, 237); doc.setLineWidth(0.3); doc.line(M, 22, W - M, 22);
+    };
+    cab();
+    const f = filtros(), ft = [f.g && G[f.g]?.n, f.p, f.s, f.v, f.q && `pesquisa “${f.q}”`].filter(Boolean);
+    doc.setTextColor(...PDF_TINTA); doc.setFontSize(10); doc.text('Todas as actividades' + (ft.length ? ' · Filtros: ' + ft.join(' · ') : ''), M, 28);
+    const L = dias.flatMap(k => porDia[k]), c = contas(L);
+    const resumo = [['Actividades', L.length], ['Realizadas', c.ok], ['Planificadas', c.plan], ['Por reportar', c.late], ['Adiadas / canceladas', c.no]];
+    const bw = (W - 2 * M - (resumo.length - 1) * 3) / resumo.length;
+    resumo.forEach(([l, v], i) => {
+      const x = M + i * (bw + 3);
+      doc.setFillColor(244, 248, 251); doc.setDrawColor(219, 229, 237); doc.roundedRect(x, 32, bw, 15, 1.5, 1.5, 'FD');
+      doc.setFillColor(...PDF_LARANJA); doc.rect(x, 32, bw, 0.9, 'F');
+      doc.setTextColor(...PDF_TINTA); doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(String(v), x + 3, 40);
+      doc.setTextColor(...PDF_CINZA); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.text(l, x + 3, 44.5);
+    });
+    const COR = { ok: [30, 122, 60], plan: [29, 95, 145], late: [154, 91, 0], no: [107, 118, 128] };
+    const head = [['Hora', 'Estado', 'Actividade', 'Voluntário', 'Local', 'Contacto']], body = [];
+    for (const k of dias) {
+      const D = porDia[k], cc = contas(D), co = coordDia(D);
+      const tot = [cc.ok && `${cc.ok} ${cc.ok === 1 ? 'realizada' : 'realizadas'}`, cc.plan && `${cc.plan} ${cc.plan === 1 ? 'prevista' : 'previstas'}`, cc.late && `${cc.late} por reportar`, cc.no && `${cc.no} ${cc.no === 1 ? 'adiada/cancelada' : 'adiadas/canceladas'}`].filter(Boolean).join(' · ');
+      body.push([{ content: `${dlabel(k)} · ${D.length} ${D.length === 1 ? 'actividade' : 'actividades'}${tot ? ' · ' + tot : ''}${co.length ? ' · Possível coordenação: ' + co.map(x => x.prov).join(', ') : ''}`, colSpan: 6, styles: { fillColor: [253, 238, 226], fontStyle: 'bold', fontSize: 9, textColor: PDF_TINTA } }]);
+      for (const x of D) {
+        const e = calEst(x.a);
+        body.push([`${x.a.ini || '--:--'}${x.a.fim ? '–' + x.a.fim : ''}`, { content: e.l, styles: { textColor: COR[e.k], fontStyle: 'bold' } },
+          `${txt(x.a.titulo) || txt(x.a.tipo)}\n${txt(x.a.tipo)}${x.a.emgrupo && x.a.membros?.length ? '\nEm grupo com: ' + membrosTxt(x.a) : ''}`,
+          `${txt(x.p.profile.nome)}\n${G[x.g]?.n || ''}`, [txt(x.a.local), [x.a.dist, x.a.prov].filter(Boolean).join(', ')].filter(Boolean).join('\n'),
+          [telFmt(x.p.profile.cont), x.p.profile.email].filter(Boolean).join('\n')]);
+      }
+    }
+    if (!body.length) body.push([{ content: 'Não há actividades para mostrar.', colSpan: 6, styles: { halign: 'center', textColor: PDF_CINZA } }]);
+    autoTable(doc, {
+      head: trRows(head), body: trRows(body), startY: 52, margin: { top: 27, left: M, right: M, bottom: 14 },
+      columnStyles: { 0: { cellWidth: 22 }, 1: { cellWidth: 26 }, 3: { cellWidth: 52 }, 4: { cellWidth: 52 }, 5: { cellWidth: 38 } },
+      styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.8, textColor: PDF_TINTA, lineColor: [219, 229, 237], lineWidth: 0.2, valign: 'top', overflow: 'linebreak' },
+      headStyles: { fillColor: PDF_LARANJA_T, textColor: PDF_TINTA, fontStyle: 'bold', fontSize: 8.5 },
+      didDrawPage: d => { if (d.pageNumber > 1) cab(); }, rowPageBreak: 'avoid',
+    });
+    const n = doc.getNumberOfPages();
+    for (let i = 1; i <= n; i++) {
+      doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(...PDF_CINZA); doc.setFont('helvetica', 'normal');
+      doc.text(`ONU Mulheres Moçambique · Gerado em ${hoje()}`, M, H - 7);
+      doc.text(`Página ${i} de ${n}`, W - M, H - 7, { align: 'right' });
+    }
+    doc.save(lang() === 'en' ? `16 days calendar ${ini} to ${fim}.pdf` : `16 dias calendario ${ini} a ${fim}.pdf`);
+    toast('Calendário descarregado.');
+  } catch (e) { console.error(e); toast('Não foi possível criar o PDF. Tente novamente.', true); }
+}
+// Ficheiro .ics com todas as actividades com data (segue os filtros), para importar no Outlook ou Google Calendar.
+function calICS() {
+  if (!calPer) return;
+  const L = calPer.F.filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.a.data || ''));
+  if (!L.length) return toast('Não há actividades com data para exportar.', true);
+  const e = v => String(v ?? '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+  const fold = l => { const o = []; let s = l; while (s.length > 74) { o.push(s.slice(0, 74)); s = ' ' + s.slice(74); } o.push(s); return o.join('\r\n'); };
+  const d8 = d => d.replace(/-/g, ''), t6 = t => t.replace(':', '') + '00';
+  const agora = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const out = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ONU Mulheres Mocambique//16 Dias 2026//PT', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:' + e(tr('16 Dias de Activismo 2026')), 'X-WR-TIMEZONE:Africa/Maputo', 'BEGIN:VTIMEZONE', 'TZID:Africa/Maputo', 'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:+0200', 'TZOFFSETTO:+0200', 'TZNAME:CAT', 'END:STANDARD', 'END:VTIMEZONE'];
+  for (const x of L) {
+    const a = x.a, est = calEst(a), ini = a.ini && /^\d{2}:\d{2}$/.test(a.ini);
+    let fimT = a.fim && /^\d{2}:\d{2}$/.test(a.fim) && a.fim > a.ini ? a.fim : null;
+    if (ini && !fimT) { const [h, m] = a.ini.split(':').map(Number); fimT = `${String(Math.min(h + 1, 23)).padStart(2, '0')}:${String(m).padStart(2, '0')}`; }
+    const desc = [tr(a.tipo), `${tr('Estado')}: ${tr(est.l)}`, `${tr('Voluntário')}: ${x.p.profile.nome} (${tr(G[x.g]?.n || '')})`, `Tel. ${telFmt(x.p.profile.cont)}`, a.emgrupo && a.membros?.length ? `${tr('Membros do grupo:')} ${membrosTxt(a)}` : '', a.publico ? `${tr('Público-alvo:')} ${a.publico}` : ''].filter(Boolean).join('\n');
+    out.push('BEGIN:VEVENT', `UID:${a.id}@onu16dias`, `DTSTAMP:${agora}`,
+      ...(ini ? [`DTSTART;TZID=Africa/Maputo:${d8(a.data)}T${t6(a.ini)}`, `DTEND;TZID=Africa/Maputo:${d8(a.data)}T${t6(fimT)}`] : [`DTSTART;VALUE=DATE:${d8(a.data)}`, `DTEND;VALUE=DATE:${d8(addD(a.data, 1))}`]),
+      fold('SUMMARY:' + e(`${a.titulo || tr(a.tipo)} – ${x.p.profile.nome}`)), fold('LOCATION:' + e([a.local, a.dist, tr(a.prov)].filter(Boolean).join(', '))), fold('DESCRIPTION:' + e(desc)),
+      `STATUS:${a.estado === 'Cancelada' ? 'CANCELLED' : 'CONFIRMED'}`, 'END:VEVENT');
+  }
+  out.push('END:VCALENDAR');
+  const blob = new Blob([out.join('\r\n') + '\r\n'], { type: 'text/calendar;charset=utf-8' }), url = URL.createObjectURL(blob), lk = document.createElement('a');
+  lk.href = url; lk.download = lang() === 'en' ? '16 days calendar.ics' : '16 dias calendario.ics'; document.body.appendChild(lk); lk.click(); lk.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  toast('Calendário descarregado.');
 }
 function calClick(e) {
   const vv = e.target.closest('[data-cv]'); if (vv) { calVista = vv.dataset.cv; return renderAdmin(); }
+  if (e.target.closest('[data-cpdf]')) return calPDF();
+  if (e.target.closest('[data-cics]')) return calICS();
   const m = e.target.closest('[data-cm]');
   if (m) {
     const v = +m.dataset.cm;
@@ -843,7 +935,7 @@ function logoData() {
 
 const PDF_AZUL = [10, 116, 185], PDF_LARANJA = [247, 161, 94], PDF_LARANJA_T = [243, 149, 73], PDF_TINTA = [27, 42, 56], PDF_CINZA = [91, 107, 121];
 const nomeFicheiro = s => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '').toLowerCase();
-const hoje = () => new Date().toLocaleDateString('pt-PT', { day: '2-digit', month: 'long', year: 'numeric' });
+const hoje = () => new Date().toLocaleDateString(lang() === 'en' ? 'en-GB' : 'pt-PT', { day: '2-digit', month: 'long', year: 'numeric' });
 const txt = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 
 function resultados(g, a) {
@@ -858,12 +950,15 @@ function evidTexto(a) {
   return l.length ? l.join('\n') : 'Sem ficheiros';
 }
 
+// Em EN, os textos do PDF passam pela tradução (o conteúdo dos voluntários fica como está).
+function pdfTr(doc) { const t = doc.text.bind(doc); doc.text = (s, ...r) => t(Array.isArray(s) ? s.map(tr) : tr(s), ...r); return doc; }
+const trRows = rs => rs.map(r => r.map(c => (typeof c === 'string' ? tr(c) : c && typeof c.content === 'string' ? { ...c, content: tr(c.content) } : c)));
 // itens: [{ p: perfil, a: actividade }]; tipo: 'plan' (actividades) ou 'rep' (relatório)
 async function gerarPDF(tipo, itens, ambito) {
   toast('A preparar o PDF…');
   try {
     const [{ jsPDF }, { default: autoTable }, logo] = await Promise.all([import('jspdf'), import('jspdf-autotable'), logoData()]);
-    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const doc = pdfTr(new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' }));
     const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 12;
     const titulo = tipo === 'plan' ? 'Planificação das actividades' : 'Relatório das actividades realizadas';
     const lista = [...itens].sort((x, y) => ((x.a.data || '9') + (x.a.ini || '')).localeCompare((y.a.data || '9') + (y.a.ini || '')));
@@ -923,7 +1018,7 @@ async function gerarPDF(tipo, itens, ambito) {
           const dele = usar.filter(y => y.p.id === ult), feitas = dele.filter(y => y.a.estado === 'Realizada').length;
           const info = [G[x.p.grupo]?.n, txt(x.p.org), x.p.prov].filter(Boolean).join(' · ');
           const conta = tipo === 'plan' ? `${dele.length} ${dele.length === 1 ? 'actividade' : 'actividades'} · ${feitas} ${feitas === 1 ? 'realizada' : 'realizadas'}` : `${dele.length} ${dele.length === 1 ? 'actividade realizada' : 'actividades realizadas'}`;
-          comHead.push([{ content: `${txt(x.p.nome)}   ${info ? info + '   ·   ' : ''}${conta}`, colSpan: nc, styles: { fillColor: [253, 238, 226], fontStyle: 'bold', fontSize: 9, textColor: PDF_TINTA, cellPadding: { top: 2.4, bottom: 2.4, left: 2.2, right: 2.2 } } }]);
+          comHead.push([{ content: `${txt(x.p.nome)} · ${info ? info + ' · ' : ''}${conta}`, colSpan: nc, styles: { fillColor: [253, 238, 226], fontStyle: 'bold', fontSize: 9, textColor: PDF_TINTA, cellPadding: { top: 2.4, bottom: 2.4, left: 2.2, right: 2.2 } } }]);
         }
         comHead.push(body[i]);
       });
@@ -931,7 +1026,7 @@ async function gerarPDF(tipo, itens, ambito) {
     }
     if (!body.length) body = [[{ content: tipo === 'plan' ? 'Não há actividades para mostrar.' : 'Ainda não há actividades realizadas para relatar.', colSpan: head[0].length, styles: { halign: 'center', textColor: PDF_CINZA } }]];
     autoTable(doc, {
-      head, body, startY: 52, margin: { top: 27, left: M, right: M, bottom: 14 }, columnStyles: colStyles,
+      head: trRows(head), body: trRows(body), startY: 52, margin: { top: 27, left: M, right: M, bottom: 14 }, columnStyles: colStyles,
       styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.8, textColor: PDF_TINTA, lineColor: [219, 229, 237], lineWidth: 0.2, valign: 'top', overflow: 'linebreak' },
       headStyles: { fillColor: PDF_LARANJA_T, textColor: PDF_TINTA, fontStyle: 'bold', fontSize: 8.5 },
       alternateRowStyles: { fillColor: [247, 250, 252] },
@@ -944,7 +1039,8 @@ async function gerarPDF(tipo, itens, ambito) {
       doc.text(`ONU Mulheres Moçambique · Gerado em ${hoje()}`, M, H - 7);
       doc.text(`Página ${i} de ${n}`, W - M, H - 7, { align: 'right' });
     }
-    doc.save(tipo === 'plan' ? `16dias_actividades_${nomeFicheiro(ambito).slice(0, 40)}_${today()}.pdf` : '16 dias relatorio.pdf');
+    if (lang() === 'en') doc.save(tipo === 'plan' ? `16days_activities_${nomeFicheiro(ambito).slice(0, 40)}_${today()}.pdf` : '16 days report.pdf');
+    else doc.save(tipo === 'plan' ? `16dias_actividades_${nomeFicheiro(ambito).slice(0, 40)}_${today()}.pdf` : '16 dias relatorio.pdf');
     toast('PDF descarregado.');
   } catch (e) { console.error(e); toast('Não foi possível criar o PDF. Tente novamente.', true); }
 }
@@ -964,6 +1060,7 @@ function pdfPainel(tipo) {
 /* ---------- arranque ---------- */
 export function start() {
   if (start.done) return; start.done = true;
+  initLang();
   // Evidências: abrir no visualizador em vez de um novo separador.
   document.addEventListener('click', e => {
     if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;

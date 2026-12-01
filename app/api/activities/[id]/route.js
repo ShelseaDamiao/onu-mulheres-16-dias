@@ -18,7 +18,7 @@ export async function PUT(req, { params }) {
   const body = await req.json().catch(() => null);
   if (!body) return fail('Dados inválidos.');
   const d = cleanActivity(body);
-  if (!d.tipo || !d.titulo || !d.local || !d.data) return fail('Preencha tipo, título, local e data.');
+  if (!d.tipo || !d.titulo || !d.local) return fail('Preencha tipo, título e local.');
   await ensure();
   const ex = await owner(id);
   if (ex && ex.participant_id !== s.pid) return fail('Sem permissão.', 403);
