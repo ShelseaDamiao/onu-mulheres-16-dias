@@ -1,0 +1,148 @@
+diff --git a/app/api/admin/agencia/route.js b/app/api/admin/agencia/route.js
+new file mode 100644
+index 0000000..c08b2f9
+--- /dev/null
++++ b/app/api/admin/agencia/route.js
+@@ -0,0 +1,17 @@
++import { sql, ensure } from '@/lib/db';
++import { getSession } from '@/lib/auth';
++import { ok, fail, str, AGENCIAS } from '@/lib/util';
++
++// A equipa indica ou corrige a agência responsável de um ou vários voluntários.
++export async function POST(req) {
++  const s = await getSession();
++  if (s?.role !== 'admin') return fail('Sem permissão', 403);
++  const b = await req.json().catch(() => ({}));
++  const ag = str(b.ag, 40);
++  if (ag && !AGENCIAS.includes(ag)) return fail('Agência inválida.');
++  const ids = (Array.isArray(b.ids) ? b.ids : [b.id]).map(x => str(x, 60)).filter(Boolean).slice(0, 500);
++  if (!ids.length) return fail('Nenhum voluntário indicado.');
++  await ensure();
++  const r = await sql()`UPDATE participants SET agencia = ${ag || null} WHERE id = ANY(${ids}) RETURNING id`;
++  return ok({ n: r.length });
++}
+diff --git a/app/api/admin/csv/route.js b/app/api/admin/csv/route.js
+index 9a2cb14..fec3f50 100644
+--- a/app/api/admin/csv/route.js
++++ b/app/api/admin/csv/route.js
+@@ -14,7 +14,8 @@ const EN = {
+   'Pedidos de ajuda encaminhados': 'Requests for help referred', 'Materiais': 'Materials', 'Órgão': 'Media outlet', 'Emissão': 'Broadcast', 'Audiência': 'Audience',
+   'Visualizações': 'Views', 'Alcance': 'Reach', 'Interacções': 'Interactions', 'Partilhas': 'Shares', 'Relato': 'Report', 'Questões / percepções': 'Questions / perceptions',
+   'Lições': 'Lessons', 'Colaboração': 'Collaboration', 'Links': 'Links', 'Consentimento': 'Consent', 'Validação prévia': 'Prior validation', 'Evidências (links)': 'Evidence (links)',
+-  'Validação': 'Validation', 'Comentário': 'Comment',
++  'Validação': 'Validation', 'Comentário': 'Comment', 'Agência responsável': 'Responsible agency',
++  'ONU Mulheres': 'UN Women', 'PNUD': 'UNDP', 'OMS': 'WHO', 'Outra': 'Other',
+   'Sim': 'Yes', 'Não': 'No', 'Planificada': 'Planned', 'Realizada': 'Completed', 'Adiada': 'Postponed', 'Cancelada': 'Cancelled',
+   'Por validar': 'Awaiting validation', 'Validada': 'Validated', 'Pedido de esclarecimento': 'Clarification requested', 'Não aceite': 'Not accepted',
+   'Cidade de Maputo': 'Maputo City', 'Maputo Província': 'Maputo Province', 'Zambézia': 'Zambezia', 'Nacional / Online': 'National / Online',
+@@ -40,23 +41,23 @@ export async function GET(req) {
+   if (t === 'ppl') {
+     const ppl = await db`SELECT p.*, (SELECT count(*) FROM activities a WHERE a.participant_id = p.id) AS n,
+       (SELECT count(*) FROM activities a WHERE a.participant_id = p.id AND a.dados->>'estado' = 'Realizada') AS nr FROM participants p ORDER BY nome`;
+-    rows = [['Nome', 'Grupo', 'Organização', 'Telefone', 'E-mail', 'WhatsApp', 'Província', 'Distrito', 'Registado em', 'Planificadas', 'Realizadas'],
+-      ...ppl.map(p => [p.nome, NOMES[p.grupo], p.org, p.contacto, p.email, p.whatsapp, p.prov, p.dist, new Date(p.criado).toISOString().slice(0, 10), Number(p.n), Number(p.nr)])];
++    rows = [['Nome', 'Agência responsável', 'Grupo', 'Organização', 'Telefone', 'E-mail', 'WhatsApp', 'Província', 'Distrito', 'Registado em', 'Planificadas', 'Realizadas'],
++      ...ppl.map(p => [p.nome, p.agencia || '', NOMES[p.grupo], p.org, p.contacto, p.email, p.whatsapp, p.prov, p.dist, new Date(p.criado).toISOString().slice(0, 10), Number(p.n), Number(p.nr)])];
+   } else {
+-    const acts = await db`SELECT a.*, p.nome, p.grupo, p.org, p.contacto, p.email, p.whatsapp FROM activities a JOIN participants p ON p.id = a.participant_id`;
+-    rows = [['Data', 'Início', 'Fim', 'Participante', 'Grupo', 'Organização', 'Telefone', 'E-mail', 'WhatsApp', 'Tipo', 'Título', 'Em grupo', 'Membros do grupo', 'Local', 'Distrito', 'Província', 'Público-alvo', 'Esperado', 'Produtos previstos', 'Guião / mensagens', 'Estado',
++    const acts = await db`SELECT a.*, p.nome, p.agencia, p.grupo, p.org, p.contacto, p.email, p.whatsapp FROM activities a JOIN participants p ON p.id = a.participant_id`;
++    rows = [['Data', 'Início', 'Fim', 'Participante', 'Agência responsável', 'Grupo', 'Organização', 'Telefone', 'E-mail', 'WhatsApp', 'Tipo', 'Título', 'Em grupo', 'Membros do grupo', 'Local', 'Distrito', 'Província', 'Público-alvo', 'Esperado', 'Produtos previstos', 'Guião / mensagens', 'Estado',
+       'Mulheres', 'Homens', 'Raparigas', 'Rapazes', 'Pedidos de ajuda encaminhados', 'Materiais', 'Órgão', 'Emissão', 'Audiência', 'Visualizações', 'Alcance', 'Interacções', 'Partilhas',
+       'Relato', 'Questões / percepções', 'Lições', 'Colaboração', 'Links', 'Consentimento', 'Validação prévia', 'Evidências (links)', 'Validação', 'Comentário']];
+     acts.sort((x, y) => ((x.dados.data || '') + (x.dados.ini || '')).localeCompare((y.dados.data || '') + (y.dados.ini || '')));
+     for (const x of acts) {
+       const a = x.dados, r = a.r || {};
+-      rows.push([a.data, a.ini, a.fim, x.nome, NOMES[x.grupo], x.org, x.contacto, x.email, x.whatsapp, a.tipo, a.titulo, a.emgrupo ? 'Sim' : 'Não', (a.membros || []).map(m => m.nome).join('; '), a.local, a.dist, a.prov, a.publico, a.esperado, a.prod, a.guiao, a.estado,
++      rows.push([a.data, a.ini, a.fim, x.nome, x.agencia || '', NOMES[x.grupo], x.org, x.contacto, x.email, x.whatsapp, a.tipo, a.titulo, a.emgrupo ? 'Sim' : 'Não', (a.membros || []).map(m => m.nome).join('; '), a.local, a.dist, a.prov, a.publico, a.esperado, a.prod, a.guiao, a.estado,
+         r.m, r.h, r.rp, r.ro, r.enc, r.mat, r.meio, r.emi, r.aud, r.views, r.alc, r.int, r.part, r.desc, r.qst, r.lic, r.colab, r.links, a.estado === 'Realizada' ? sim(r.cons) : '', a.estado === 'Realizada' && x.grupo !== 'A' ? sim(r.valp) : '',
+         (a.ev || []).map(e => origin + '/api/file?u=' + encodeURIComponent(e.url)).join(' '), x.validacao, x.nota_val]);
+     }
+   }
+   if (en) {
+-    const cols = new Set(['Grupo', 'Tipo', 'Província', 'Estado', 'Em grupo', 'Consentimento', 'Validação prévia', 'Validação'].map(h => rows[0].indexOf(h)).filter(i => i >= 0));
++    const cols = new Set(['Agência responsável', 'Grupo', 'Tipo', 'Província', 'Estado', 'Em grupo', 'Consentimento', 'Validação prévia', 'Validação'].map(h => rows[0].indexOf(h)).filter(i => i >= 0));
+     const gi = rows[0].indexOf('Grupo'), inv = Object.fromEntries(Object.entries(NOMES).map(([k, v]) => [v, NOMES_EN[k]]));
+     rows = rows.map((r, ri) => (ri === 0 ? r.map(h => EN[h] || h) : r.map((v, ci) => (ci === gi && inv[v] ? inv[v] : cols.has(ci) && typeof v === 'string' && EN[v] ? EN[v] : v))));
+   }
+diff --git a/app/api/auth/register/route.js b/app/api/auth/register/route.js
+index 319a576..27f16a7 100644
+--- a/app/api/auth/register/route.js
++++ b/app/api/auth/register/route.js
+@@ -1,13 +1,14 @@
+ import bcrypt from 'bcryptjs';
+ import { sql, ensure } from '@/lib/db';
+ import { setSession } from '@/lib/auth';
+-import { ok, fail, str, normTel, normEmail, newId, GRUPOS, PROV } from '@/lib/util';
++import { ok, fail, str, normTel, normEmail, newId, GRUPOS, PROV, AGENCIAS } from '@/lib/util';
+ 
+ export async function POST(req) {
+   const b = await req.json().catch(() => ({}));
+   const nome = str(b.nome, 120), grupo = b.grupo, contacto = normTel(b.cont), pin = String(b.pin || '');
+   const email = normEmail(b.email), whatsapp = normTel(b.wa || b.cont);
+   if (!nome || !GRUPOS.includes(grupo) || !PROV.includes(b.prov)) return fail('Preencha nome, grupo e província.');
++  if (!AGENCIAS.includes(b.ag)) return fail('Escolha a agência responsável.');
+   if (contacto.length < 9) return fail('Indique um número de telefone válido.');
+   if (str(b.email) && !email) return fail('O e-mail não parece válido. Corrija-o ou deixe o campo vazio.');
+   if (whatsapp.length < 9) return fail('Indique um número de WhatsApp válido.');
+@@ -23,8 +24,8 @@ export async function POST(req) {
+   }
+   const id = newId('p');
+   const hash = await bcrypt.hash(pin, 10);
+-  await q`INSERT INTO participants (id, nome, grupo, org, contacto, email, whatsapp, prov, dist, tor, pin_hash)
+-          VALUES (${id}, ${nome}, ${grupo}, ${str(b.org, 160)}, ${contacto}, ${email || null}, ${whatsapp}, ${b.prov}, ${str(b.dist, 120)}, true, ${hash})`;
++  await q`INSERT INTO participants (id, nome, grupo, org, contacto, email, whatsapp, prov, dist, agencia, tor, pin_hash)
++          VALUES (${id}, ${nome}, ${grupo}, ${str(b.org, 160)}, ${contacto}, ${email || null}, ${whatsapp}, ${b.prov}, ${str(b.dist, 120)}, ${b.ag}, true, ${hash})`;
+   await setSession({ role: 'p', pid: id });
+   return ok({ ok: true });
+ }
+diff --git a/app/api/me/route.js b/app/api/me/route.js
+index f832213..bb5db85 100644
+--- a/app/api/me/route.js
++++ b/app/api/me/route.js
+@@ -1,5 +1,6 @@
+ import { sql, ensure } from '@/lib/db';
+ import { getSession } from '@/lib/auth';
++import { AGENCIAS } from '@/lib/util';
+ import { ok, fail, str, normTel, normEmail, publicProfile, GRUPOS, PROV } from '@/lib/util';
+ 
+ export async function GET() {
+@@ -32,5 +33,6 @@ export async function PUT(req) {
+     if (exe.length) return fail('Este e-mail já está noutro registo.', 409);
+   }
+   await sql()`UPDATE participants SET nome = ${str(b.nome, 120)}, grupo = ${b.grupo}, org = ${str(b.org, 160)}, prov = ${b.prov}, dist = ${str(b.dist, 120)}, email = ${email || null}, whatsapp = ${whatsapp} WHERE id = ${s.pid}`;
++  if (AGENCIAS.includes(b.ag)) await sql()`UPDATE participants SET agencia = ${b.ag} WHERE id = ${s.pid}`;
+   return ok({ ok: true, email, wa: whatsapp });
+ }
+diff --git a/lib/db.js b/lib/db.js
+index cf3cede..767fc5c 100644
+--- a/lib/db.js
++++ b/lib/db.js
+@@ -43,6 +43,7 @@ export function ensure() {
+       await q`ALTER TABLE participants ADD COLUMN IF NOT EXISTS email TEXT`;
+       await q`ALTER TABLE participants ADD COLUMN IF NOT EXISTS whatsapp TEXT`;
+       await q`CREATE INDEX IF NOT EXISTS participants_email ON participants(email)`;
++      await q`ALTER TABLE participants ADD COLUMN IF NOT EXISTS agencia TEXT`;
+       // Envio automático para o Kobo
+       await q`ALTER TABLE activities ADD COLUMN IF NOT EXISTS kobo_iid TEXT`;
+       await q`ALTER TABLE activities ADD COLUMN IF NOT EXISTS kobo_em TIMESTAMPTZ`;
+diff --git a/lib/util.js b/lib/util.js
+index e4c31c6..e07c5e6 100644
+--- a/lib/util.js
++++ b/lib/util.js
+@@ -1,6 +1,8 @@
+ import { NextResponse } from 'next/server';
+ 
+ export const GRUPOS = ['A', 'B', 'C'];
++// Agência das Nações Unidas responsável por cada voluntário.
++export const AGENCIAS = ['ONU Mulheres', 'PNUD', 'UNFPA', 'UNESCO', 'OMS', 'Outra'];
+ export const PROV = ['Cidade de Maputo', 'Maputo Província', 'Gaza', 'Inhambane', 'Sofala', 'Manica', 'Tete', 'Zambézia', 'Nampula', 'Cabo Delgado', 'Niassa', 'Nacional / Online'];
+ export const ESTADOS = ['Planificada', 'Realizada', 'Adiada', 'Cancelada'];
+ export const VAL = ['Por validar', 'Validada', 'Pedido de esclarecimento', 'Não aceite'];
+@@ -53,5 +55,5 @@ export function cleanActivity(a) {
+ }
+ 
+ export function publicProfile(p) {
+-  return { id: p.id, nome: p.nome, grupo: p.grupo, org: p.org, cont: p.contacto, email: p.email || '', wa: p.whatsapp || '', prov: p.prov, dist: p.dist, tor: p.tor, criado: p.criado };
++  return { id: p.id, nome: p.nome, grupo: p.grupo, org: p.org, cont: p.contacto, email: p.email || '', wa: p.whatsapp || '', prov: p.prov, dist: p.dist, ag: p.agencia || '', tor: p.tor, criado: p.criado };
+ }
