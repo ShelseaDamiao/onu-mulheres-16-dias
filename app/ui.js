@@ -484,68 +484,132 @@ function fecharVol() { avol = null; open = null; $('#fl-q').value = volQ; render
 function setMode(m) { amode = m; open = null; if (m === 'fot') gsel = null; renderAdmin(); }
 
 /* ---------- Calendário (painel da equipa) ---------- */
-// Mês visível e dia escolhido. Começa no mês de hoje (ou Novembro de 2026, antes da campanha).
-let calMes = null, calDia = null;
+// Vistas: 'sem' (semana, por defeito), 'mes' e 'lista' (dia a dia). calRef = um dia dentro do período visível.
+let calVista = 'sem', calRef = null, calDia = null;
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const dOf = k => new Date(k + 'T12:00:00');
+const addD = (k, n) => { const d = dOf(k); d.setDate(d.getDate() + n); return iso(d); };
+const segDe = k => { const d = dOf(k); return addD(k, -((d.getDay() + 6) % 7)); };
 const MESES_L = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const DSEM = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const CAMP = ['2026-11-25', '2026-12-10'];
 const GCOR = { A: 'cg-a', B: 'cg-b', C: 'cg-c' };
 const waNum = p => String(p.wa || p.cont || '').replace(/\D/g, '');
+// Estado no calendário: realizada, prevista, por reportar (data passada sem relato), adiada/cancelada.
+function calEst(a) {
+  const e = a.estado || 'Planificada';
+  if (e === 'Realizada') return { k: 'ok', i: '✓', l: 'Realizada' };
+  if (e === 'Cancelada') return { k: 'no', i: '✕', l: 'Cancelada' };
+  if (e === 'Adiada') return { k: 'no', i: '↷', l: 'Adiada' };
+  if (a.data && a.data < today()) return { k: 'late', i: '!', l: 'Por reportar' };
+  return { k: 'plan', i: '○', l: 'Prevista' };
+}
+function contas(L) { const c = { ok: 0, plan: 0, late: 0, no: 0 }; for (const x of L) c[calEst(x.a).k]++; return c; }
+const resumo = (c, curto) => [c.ok && `<span class="cs ok">✓ ${c.ok}${curto ? '' : c.ok === 1 ? ' realizada' : ' realizadas'}</span>`, c.plan && `<span class="cs plan">○ ${c.plan}${curto ? '' : c.plan === 1 ? ' prevista' : ' previstas'}</span>`, c.late && `<span class="cs late">! ${c.late}${curto ? '' : ' por reportar'}</span>`, c.no && `<span class="cs no">${c.no}${curto ? '' : c.no === 1 ? ' adiada/cancelada' : ' adiadas/canceladas'}</span>`].filter(Boolean).join('');
 // Voluntários diferentes na mesma província no mesmo dia: oportunidade de coordenação.
 function coordDia(lista) {
   const porProv = {};
-  for (const x of lista) { const k = x.a.prov || 'Sem província'; (porProv[k] ||= new Map()).set(x.p.uid, x.p); }
+  for (const x of lista) { if ((calEst(x.a).k) === 'no') continue; const k = x.a.prov || 'Sem província'; (porProv[k] ||= new Map()).set(x.p.uid, x.p); }
   return Object.entries(porProv).filter(([, m]) => m.size > 1).map(([prov, m]) => ({ prov, ppl: [...m.values()] }));
 }
+const nomeCurto = p => { const n = (p.profile.nome || '').trim().split(/\s+/); return n.length > 1 ? `${n[0]} ${n[n.length - 1]}` : n[0] || ''; };
+// Cartão de actividade (semana e lista).
+function calCard(x, compacto) {
+  const e = calEst(x.a), ev = (x.a.ev || []).length;
+  return `<button type="button" class="cc-card st-${e.k} ${GCOR[x.g] || ''}" data-cact="${esc(x.a.id)}" data-cdia="${esc(x.a.data)}">
+    <span class="cc-top"><span class="cc-h">${esc(x.a.ini || '--:--')}${x.a.fim ? '–' + esc(x.a.fim) : ''}</span><span class="cc-st">${e.i} ${e.l}</span></span>
+    <span class="cc-t">${esc(x.a.titulo || x.a.tipo)}</span>
+    ${compacto ? '' : `<span class="cc-m">${esc(x.a.tipo)}</span>`}
+    <span class="cc-m">${esc([x.a.local, x.a.prov].filter(Boolean).join(' · '))}</span>
+    <span class="cc-p"><i></i>${esc(nomeCurto(x.p))}${x.a.emgrupo && x.a.membros?.length ? ` <small>+${x.a.membros.length}</small>` : ''}${ev ? `<small class="cc-ev">${ev} evid.</small>` : ''}</span>
+  </button>`;
+}
 function renderCal(f) {
-  if (!calMes) { const t = today(); calMes = t >= '2026-11' ? t.slice(0, 7) : '2026-11'; }
+  const hoje = today();
+  if (!calRef) calRef = hoje < CAMP[0] ? CAMP[0] : hoje;
   const F = rows().filter(x => actMatch(x, { ...f, sel: null }));
   const porDia = {}; let semData = 0;
   for (const x of F) { if (x.a.data) (porDia[x.a.data] ||= []).push(x); else semData++; }
   for (const k in porDia) porDia[k].sort((x, y) => (x.a.ini || '99').localeCompare(y.a.ini || '99'));
-  const [Y, Mo] = calMes.split('-').map(Number), first = new Date(Y, Mo - 1, 1), dias = new Date(Y, Mo, 0).getDate();
-  const off = (first.getDay() + 6) % 7; // semana começa à segunda-feira
-  const hoje = today();
-  if (!calDia || calDia.slice(0, 7) !== calMes) calDia = hoje.slice(0, 7) === calMes ? hoje : Object.keys(porDia).filter(d => d.startsWith(calMes)).sort()[0] || `${calMes}-01`;
-  const doMes = Object.keys(porDia).filter(d => d.startsWith(calMes)).reduce((s, d) => s + porDia[d].length, 0);
-  let h = `<div class="cal-top"><div class="cal-nav"><button class="btn sm" data-cm="-1" aria-label="Mês anterior">‹</button><h2>${MESES_L[Mo - 1]} ${Y}</h2><button class="btn sm" data-cm="1" aria-label="Mês seguinte">›</button><button class="btn sm" data-cm="0">Hoje</button></div>
-   <div class="cal-leg"><span><i class="cg-a"></i>Mobilização comunitária</span><span><i class="cg-b"></i>Jornalistas</span><span><i class="cg-c"></i>Influenciadores</span><span><i class="cg-k"></i>Possível coordenação</span></div></div>
-   <p class="cal-sub">${doMes} ${doMes === 1 ? 'actividade' : 'actividades'} neste mês${semData ? ` · <button class="linkbtn" data-semdata>${semData} sem data</button>` : ''} · O calendário segue os filtros acima. Clique num dia para ver o detalhe e os contactos.</p>
-   <div class="cal" role="grid" aria-label="Calendário de ${MESES_L[Mo - 1]} ${Y}"><div class="cal-h" role="row">${['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map(d => `<div role="columnheader">${d}</div>`).join('')}</div><div class="cal-g">`;
-  for (let i = 0; i < off; i++) h += '<div class="cal-d vazio" aria-hidden="true"></div>';
-  for (let d = 1; d <= dias; d++) {
-    const k = `${calMes}-${String(d).padStart(2, '0')}`, L = porDia[k] || [], co = coordDia(L);
-    const cls = ['cal-d', k === hoje ? 'hoje' : '', k === calDia ? 'sel' : '', k >= CAMP[0] && k <= CAMP[1] ? 'camp' : '', L.length ? 'tem' : ''].filter(Boolean).join(' ');
-    h += `<button type="button" class="${cls}" data-dia="${k}" aria-pressed="${k === calDia}" aria-label="${esc(dlabel(k))}: ${L.length} ${L.length === 1 ? 'actividade' : 'actividades'}${co.length ? ', possível coordenação' : ''}">
-      <span class="n">${d}${co.length ? '<span class="k" title="Vários voluntários na mesma província">●</span>' : ''}</span>
-      ${L.length ? `<span class="cnt">${L.length}</span>` : ''}
-      <span class="ev-l">${L.slice(0, 3).map(x => `<span class="ci ${GCOR[x.g] || ''}">${esc(x.a.ini || '')} ${esc((x.p.profile.nome || '').split(' ')[0])} · ${esc(x.a.titulo || x.a.tipo)}</span>`).join('')}${L.length > 3 ? `<span class="mais">+${L.length - 3} mais</span>` : ''}</span></button>`;
+  // Período visível
+  let ini, fim, titulo;
+  if (calVista === 'sem') {
+    ini = segDe(calRef); fim = addD(ini, 6);
+    const a = dOf(ini), b = dOf(fim);
+    titulo = a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${MESES_L[b.getMonth()]} ${b.getFullYear()}` : `${a.getDate()} ${MESES[a.getMonth()]} – ${b.getDate()} ${MESES[b.getMonth()]} ${b.getFullYear()}`;
+  } else {
+    const d = dOf(calRef); ini = iso(new Date(d.getFullYear(), d.getMonth(), 1)); fim = iso(new Date(d.getFullYear(), d.getMonth() + 1, 0));
+    titulo = `${MESES_L[d.getMonth()]} ${d.getFullYear()}`;
   }
-  h += '</div></div>';
-  // Detalhe do dia escolhido
-  const L = porDia[calDia] || [], co = coordDia(L);
-  h += `<section class="cal-dia card" aria-live="polite"><h3>${esc(dlabel(calDia))} <small>· ${L.length} ${L.length === 1 ? 'actividade' : 'actividades'}</small></h3>`;
-  if (co.length) h += `<div class="coord"><h4>Possível coordenação</h4><p>Estes voluntários têm actividades no mesmo dia e na mesma província. Pode pô-los em contacto para coordenarem ou juntarem esforços.</p>${co.map(c => `<div class="coord-p"><b>${esc(c.prov)}</b> · ${c.ppl.length} voluntários
-     <ul>${c.ppl.map(p => `<li><span>${esc(p.profile.nome)} <small>(${esc(G[p.profile.grupo]?.n || '')})</small></span> <span class="cc">Tel. ${esc(telFmt(p.profile.cont))}${waNum(p.profile).length >= 9 ? ` · <a class="wa" href="https://wa.me/${esc(waNum(p.profile))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</span></li>`).join('')}</ul>
-     <button class="btn sm" data-copia="${esc(c.ppl.map(p => `${p.profile.nome} (${G[p.profile.grupo]?.n || ''}) – ${telFmt(p.profile.cont)}`).join('\n'))}" data-cprov="${esc(c.prov)}">Copiar contactos do grupo</button></div>`).join('')}</div>`;
-  h += L.length ? `<ul class="cal-list">${L.map(x => `<li class="${GCOR[x.g] || ''}"><div class="hr">${esc(x.a.ini || '--:--')}<small>${esc(x.a.fim ? 'até ' + x.a.fim : '')}</small></div><div>
-     <b>${esc(x.a.titulo || x.a.tipo)}</b> <span class="chip ${situ(x.g, x.a)[1]}">${esc(situ(x.g, x.a)[0])}</span>${chipGrupo(x.a)}
-     <div class="m">${esc(x.a.tipo)} · ${esc([x.a.local, x.a.dist, x.a.prov].filter(Boolean).join(', '))}</div>
-     <div class="m"><b>${esc(x.p.profile.nome)}</b> · ${esc(G[x.g]?.n || '')} · Tel. ${esc(telFmt(x.p.profile.cont))}${waNum(x.p.profile).length >= 9 ? ` · <a class="wa" href="https://wa.me/${esc(waNum(x.p.profile))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div>
-     ${x.a.emgrupo && x.a.membros?.length ? `<div class="m">Em grupo com: ${esc(membrosTxt(x.a))}</div>` : ''}
-     <div class="row" style="margin-top:6px"><button class="btn sm" data-cver="${esc(x.a.id)}">Ver detalhe</button><button class="btn sm" data-ficha="${esc(x.p.uid)}">Ficha do voluntário</button></div></div></li>`).join('')}</ul>`
-    : '<p style="color:var(--mute);margin:8px 0 0">Nenhuma actividade neste dia.</p>';
-  $('#a-cal').innerHTML = h + '</section>';
+  const noPer = Object.keys(porDia).filter(k => k >= ini && k <= fim).sort();
+  const tot = contas(noPer.flatMap(k => porDia[k]));
+  if (!calDia || calDia < ini || calDia > fim) calDia = hoje >= ini && hoje <= fim ? hoje : noPer[0] || ini;
+  let h = `<div class="cal-top"><div class="cal-nav"><button class="btn sm" data-cm="-1" aria-label="${calVista === 'sem' ? 'Semana anterior' : 'Mês anterior'}">‹</button><h2>${titulo}</h2><button class="btn sm" data-cm="1" aria-label="${calVista === 'sem' ? 'Semana seguinte' : 'Mês seguinte'}">›</button><button class="btn sm" data-cm="0">Hoje</button></div>
+    <div class="seg" role="tablist" aria-label="Vista do calendário">${[['sem', 'Semana'], ['mes', 'Mês'], ['lista', 'Lista dia a dia']].map(([k, l]) => `<button role="tab" data-cv="${k}" aria-selected="${calVista === k}">${l}</button>`).join('')}</div></div>
+   <div class="cal-sum"><b>${noPer.reduce((s, k) => s + porDia[k].length, 0)} actividades ${calVista === 'sem' ? 'nesta semana' : 'neste mês'}</b>${resumo(tot)}${semData ? `<button class="linkbtn" data-semdata>${semData} sem data</button>` : ''}</div>
+   <div class="cal-leg"><span><i class="lg st-ok"></i>Realizada</span><span><i class="lg st-plan"></i>Prevista</span><span><i class="lg st-late"></i>Por reportar (data já passou)</span><span><i class="lg st-no"></i>Adiada / cancelada</span><span class="sepl"></span><span><i class="dot cg-a"></i>Mobilização comunitária</span><span><i class="dot cg-b"></i>Jornalistas</span><span><i class="dot cg-c"></i>Influenciadores</span><span><i class="dot cg-k"></i>Possível coordenação</span></div>`;
+  const cabDia = (k, L, co) => { const d = dOf(k); return `<button type="button" class="wd-h${k === hoje ? ' hoje' : ''}${k === calDia ? ' sel' : ''}" data-dia="${k}"><span class="wd-n">${DSEM[d.getDay()]} <b>${d.getDate()}</b> ${MESES[d.getMonth()]}${co.length ? ' <span class="k" title="Vários voluntários na mesma província">●</span>' : ''}</span><span class="wd-c">${L.length ? resumo(contas(L), true) : '<span class="cs vazio">sem actividades</span>'}</span></button>`; };
+  if (calVista === 'sem') {
+    h += '<div class="wk">';
+    for (let i = 0; i < 7; i++) {
+      const k = addD(ini, i), L = porDia[k] || [], co = coordDia(L);
+      h += `<section class="wd${k >= CAMP[0] && k <= CAMP[1] ? ' camp' : ''}${k === calDia ? ' sel' : ''}" aria-label="${esc(dlabel(k))}">${cabDia(k, L, co)}<div class="wd-l">${L.map(x => calCard(x, true)).join('')}</div></section>`;
+    }
+    h += '</div>';
+  } else if (calVista === 'mes') {
+    const off = (dOf(ini).getDay() + 6) % 7, dias = dOf(fim).getDate();
+    h += `<div class="cal"><div class="cal-h">${['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map(d => `<div>${d}</div>`).join('')}</div><div class="cal-g">`;
+    for (let i = 0; i < off; i++) h += '<div class="cal-d vazio" aria-hidden="true"></div>';
+    for (let d = 1; d <= dias; d++) {
+      const k = addD(ini, d - 1), L = porDia[k] || [], co = coordDia(L), c = contas(L);
+      h += `<button type="button" class="cal-d${k === hoje ? ' hoje' : ''}${k === calDia ? ' sel' : ''}${k >= CAMP[0] && k <= CAMP[1] ? ' camp' : ''}" data-dia="${k}" aria-label="${esc(dlabel(k))}: ${L.length} actividades">
+        <span class="cal-n"><span class="n">${d}</span>${co.length ? '<span class="k">●</span>' : ''}<span class="cal-c">${resumo(c, true)}</span></span>
+        <span class="ev-l">${L.slice(0, 4).map(x => { const e = calEst(x.a); return `<span class="ci st-${e.k} ${GCOR[x.g] || ''}"><b>${e.i}</b> ${esc(x.a.ini || '')} ${esc(x.a.titulo || x.a.tipo)}<small>${esc(nomeCurto(x.p))}</small></span>`; }).join('')}${L.length > 4 ? `<span class="mais">+${L.length - 4} mais</span>` : ''}</span></button>`;
+    }
+    h += '</div></div>';
+  } else {
+    h += noPer.length ? `<div class="ag">${noPer.map(k => { const L = porDia[k], co = coordDia(L); return `<section class="ag-d${k === hoje ? ' hoje' : ''}">${cabDia(k, L, co)}<div class="ag-l">${L.map(x => calCard(x, false)).join('')}</div></section>`; }).join('')}</div>` : '<p class="note">Nenhuma actividade com data neste mês.</p>';
+  }
+  // Detalhe do dia escolhido (semana e mês)
+  if (calVista !== 'lista') {
+    const L = porDia[calDia] || [], co = coordDia(L);
+    h += `<section class="cal-dia card" aria-live="polite"><h3>${esc(dlabel(calDia))} <small>· ${L.length} ${L.length === 1 ? 'actividade' : 'actividades'}</small> ${resumo(contas(L))}</h3>`;
+    if (co.length) h += `<div class="coord"><h4>Possível coordenação</h4><p>Estes voluntários têm actividades no mesmo dia e na mesma província. Pode pô-los em contacto para coordenarem ou juntarem esforços.</p>${co.map(c => `<div class="coord-p"><b>${esc(c.prov)}</b> · ${c.ppl.length} voluntários
+       <ul>${c.ppl.map(p => `<li><span>${esc(p.profile.nome)} <small>(${esc(G[p.profile.grupo]?.n || '')})</small></span> <span class="cc2">Tel. ${esc(telFmt(p.profile.cont))}${waNum(p.profile).length >= 9 ? ` · <a class="wa" href="https://wa.me/${esc(waNum(p.profile))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</span></li>`).join('')}</ul>
+       <button class="btn sm" data-copia="${esc(c.ppl.map(p => `${p.profile.nome} (${G[p.profile.grupo]?.n || ''}) – ${telFmt(p.profile.cont)}`).join('\n'))}" data-cprov="${esc(c.prov)}">Copiar contactos do grupo</button></div>`).join('')}</div>`;
+    h += L.length ? `<ul class="cal-list">${L.map(x => { const e = calEst(x.a), r = x.a.r || {}; return `<li class="st-${e.k} ${GCOR[x.g] || ''}" id="cl-${esc(x.a.id)}"><div class="hr">${esc(x.a.ini || '--:--')}<small>${esc(x.a.fim ? 'até ' + x.a.fim : '')}</small></div><div>
+       <b>${esc(x.a.titulo || x.a.tipo)}</b> <span class="cs ${e.k}">${e.i} ${e.l}</span>${x.a.estado === 'Realizada' && !complete(x.g, x.a) ? ' <span class="cs late">falta relato/evidências</span>' : ''}${chipGrupo(x.a)}
+       <div class="m">${esc(x.a.tipo)} · ${esc([x.a.local, x.a.dist, x.a.prov].filter(Boolean).join(', '))}</div>
+       <div class="m"><b>${esc(x.p.profile.nome)}</b> · ${esc(G[x.g]?.n || '')} · Tel. ${esc(telFmt(x.p.profile.cont))}${waNum(x.p.profile).length >= 9 ? ` · <a class="wa" href="https://wa.me/${esc(waNum(x.p.profile))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div>
+       ${x.a.emgrupo && x.a.membros?.length ? `<div class="m">Em grupo com: ${esc(membrosTxt(x.a))}</div>` : ''}
+       ${x.a.estado === 'Realizada' ? `<div class="m"><b>Resultado:</b> ${x.a.estado === 'Realizada' ? fmt(reach(x.g, x.a)) + ' ' + (x.g === 'A' ? 'pessoas alcançadas' : x.g === 'B' ? 'de audiência' : 'visualizações') : ''}${r.desc ? ' · ' + esc(r.desc.length > 220 ? r.desc.slice(0, 220) + '…' : r.desc) : ''}</div>${evStrip(x.a.ev, 6, 'tiny')}` : ''}
+       <div class="row" style="margin-top:6px"><button class="btn sm" data-cver="${esc(x.a.id)}">Ver detalhe e validar</button><button class="btn sm" data-ficha="${esc(x.p.uid)}">Ficha do voluntário</button></div></div></li>`; }).join('')}</ul>`
+      : '<p style="color:var(--mute);margin:8px 0 0">Nenhuma actividade neste dia.</p>';
+    h += '</section>';
+  }
+  $('#a-cal').innerHTML = h;
 }
 function calClick(e) {
+  const vv = e.target.closest('[data-cv]'); if (vv) { calVista = vv.dataset.cv; return renderAdmin(); }
   const m = e.target.closest('[data-cm]');
-  if (m) { const v = +m.dataset.cm; if (!v) { calMes = today().slice(0, 7); calDia = today(); } else { const [y, mo] = calMes.split('-').map(Number); calMes = iso(new Date(y, mo - 1 + v, 1)).slice(0, 7); calDia = null; } return renderAdmin(); }
+  if (m) {
+    const v = +m.dataset.cm;
+    if (!v) { calRef = today(); calDia = today(); }
+    else if (calVista === 'sem') calRef = addD(segDe(calRef), 7 * v);
+    else { const d = dOf(calRef); calRef = iso(new Date(d.getFullYear(), d.getMonth() + v, 1)); }
+    return renderAdmin();
+  }
+  const ca = e.target.closest('[data-cact]');
+  if (ca) {
+    if (calVista === 'lista') { amode = 'all'; open = ca.dataset.cact; renderAdmin(); $(`#a-tab tr.x[data-k="${CSS.escape(open)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    calDia = ca.dataset.cdia; renderAdmin(); const li = document.getElementById('cl-' + ca.dataset.cact); li?.scrollIntoView({ behavior: 'smooth', block: 'center' }); li?.classList.add('flash'); setTimeout(() => li?.classList.remove('flash'), 1600); return;
+  }
   const d = e.target.closest('[data-dia]');
-  if (d) { calDia = d.dataset.dia; renderAdmin(); $('#a-cal .cal-dia')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
+  if (d) { calDia = d.dataset.dia; renderAdmin(); $('#a-cal .cal-dia')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   const c = e.target.closest('[data-copia]');
   if (c) { navigator.clipboard?.writeText(`Coordenação – ${dlabel(calDia)} – ${c.dataset.cprov}\n${c.dataset.copia}`).then(() => toast('Contactos copiados. Pode colá-los numa mensagem ou grupo de WhatsApp.'), () => toast('Não foi possível copiar.', true)); return; }
   const v = e.target.closest('[data-cver]');
-  if (v) { amode = 'all'; open = v.dataset.cver; renderAdmin(); const tr = $(`#a-tab tr.x[data-k="${CSS.escape(open)}"]`); tr?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+  if (v) { amode = 'all'; open = v.dataset.cver; renderAdmin(); $(`#a-tab tr.x[data-k="${CSS.escape(open)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
   const fi = e.target.closest('[data-ficha]'); if (fi) { amode = 'vol'; abrirVol(fi.dataset.ficha); return; }
   if (e.target.closest('[data-semdata]')) { amode = 'all'; renderAdmin(); }
 }
