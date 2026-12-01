@@ -1,0 +1,265 @@
+diff --git a/app/globals.css b/app/globals.css
+index 7d8847e..9dfd963 100644
+--- a/app/globals.css
++++ b/app/globals.css
+@@ -276,3 +276,7 @@ fieldset.grp-f{padding:10px 14px}fieldset.grp-f .chk{margin:0}
+ .lang button[aria-pressed=true]{background:var(--or-ink);color:#fff}.lang button:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
+ .cal-dl{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}
+ @media(max-width:600px){.lang{margin:0 0 8px}}
++.ag-chip{display:inline-block;vertical-align:middle;background:#e8f1fa;color:#1d5f91;border-radius:999px;padding:1px 9px;font:700 12px var(--ff);white-space:nowrap}
++.ag-chip.vazio{background:#f1f3f5;color:#6b7680;font-weight:400}
++.vhead h2 .ag-chip{font-size:13px;margin-left:6px}
++.ag-set{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}.ag-set label{margin:0;font-size:14px;color:var(--mute)}.ag-set select{width:auto;min-width:200px}
+diff --git a/app/i18n.js b/app/i18n.js
+index ba4e572..be76ac0 100644
+--- a/app/i18n.js
++++ b/app/i18n.js
+@@ -11,7 +11,6 @@ const D = {
+   'ONU Mulheres Moçambique.': 'UN Women Mozambique.',
+   'ONU Mulheres Moçambique': 'UN Women Mozambique',
+   'ONU Mulheres — Para todas as mulheres e raparigas': 'UN Women — For all women and girls',
+-  'ONU Mulheres': 'UN Women',
+   'As minhas actividades': 'My activities',
+   'Painel ONU Mulheres': 'UN Women dashboard',
+   'Painel da equipa ONU Mulheres': 'UN Women team dashboard',
+@@ -73,6 +72,21 @@ const D = {
+   'Formulário': 'Form',
+   'Ver dados': 'View data',
+   'Planifique cada actividade, relate o que aconteceu e carregue as evidências. 25 de Novembro a 10 de Dezembro de 2026': 'Plan each activity, report what happened and upload the evidence. 25 November to 10 December 2026',
++  'Agência responsável': 'Responsible agency',
++  '(agência da ONU que o(a) acompanha)': '(the UN agency that supports you)',
++  'Agência': 'Agency',
++  'Escolha a agência': 'Choose the agency',
++  'Escolha a agência responsável.': 'Choose the responsible agency.',
++  'Sem agência': 'No agency',
++  'Sem agência indicada': 'No agency indicated',
++  'Voluntários por agência': 'Volunteers by agency',
++  'Agência retirada.': 'Agency removed.',
++  'Agência inválida.': 'Invalid agency.',
++  'Nenhum voluntário indicado.': 'No volunteer indicated.',
++  'ONU Mulheres': 'UN Women',
++  'PNUD': 'UNDP',
++  'OMS': 'WHO',
++  'Outra': 'Other',
+   // Grupos e províncias
+   'Mobilização comunitária (activista / líder sentinela)': 'Community mobilisation (activist / sentinel leader)',
+   'Jornalista / Comunicador(a)': 'Journalist / Communicator',
+@@ -510,6 +524,7 @@ const P = [
+   [/^Falhou o carregamento de (.+)$/, m => `Upload failed for ${m[1]}`],
+   [/^pesquisa “(.+)”$/, m => `search “${m[1]}”`],
+   [/^Coordenação$/, () => 'Coordination'],
++  [/^Agência: (.+)\.$/, m => `Agency: ${D[m[1]] || m[1]}.`],
+   [/^([\d\s.,]+) (pessoas alcançadas|de audiência|visualizações)$/, m => `${m[1]} ${{ 'pessoas alcançadas': 'people reached', 'de audiência': 'audience', 'visualizações': 'views' }[m[2]]}`],
+   [/^Página (\d+) de (\d+)$/, m => `Page ${m[1]} of ${m[2]}`],
+   [/^Gerado em (.+)$/, m => `Generated on ${m[1]}`],
+diff --git a/app/markup.js b/app/markup.js
+index 4ee6e09..85aa93f 100644
+--- a/app/markup.js
++++ b/app/markup.js
+@@ -39,6 +39,7 @@ export const MARKUP = `
+         <form id="f-new">
+           <label for="n-nome">Nome completo</label><input id="n-nome" required>
+           <label for="n-grupo">Grupo</label><select id="n-grupo" required></select>
++          <label for="n-ag">Agência responsável <small>(agência da ONU que o(a) acompanha)</small></label><select id="n-ag" required></select>
+           <div class="g2">
+             <div><label for="n-org">Organização / órgão / perfil</label><input id="n-org"></div>
+             <div><label for="n-cont">Telefone <small>(usado para entrar)</small></label><input id="n-cont" type="tel" inputmode="tel" required autocomplete="tel" placeholder="ex.: 84 123 4567"></div>
+@@ -63,6 +64,7 @@ export const MARKUP = `
+       <form id="f-reg">
+         <label for="r-nome">Nome completo</label><input id="r-nome" required>
+         <label for="r-grupo">Grupo</label><select id="r-grupo" required></select>
++        <label for="r-ag">Agência responsável</label><select id="r-ag" required></select>
+         <div class="g2">
+           <div><label for="r-org">Organização / órgão / perfil</label><input id="r-org"></div>
+           <div><label for="r-cont">Telefone <small>(não editável)</small></label><input id="r-cont" disabled></div>
+@@ -106,6 +108,7 @@ export const MARKUP = `
+       <button class="btn sm pdf" id="a-pdf-rep" title="PDF do relatório das actividades realizadas, segundo os filtros abaixo">Relatório</button>
+     </div>
+     <div class="g4" id="a-filt" style="margin-bottom:10px">
++      <div><label for="fl-a">Agência</label><select id="fl-a"></select></div>
+       <div><label for="fl-g">Grupo</label><select id="fl-g"></select></div>
+       <div><label for="fl-p">Província</label><select id="fl-p"></select></div>
+       <div><label for="fl-s">Situação</label><select id="fl-s"></select></div>
+@@ -131,6 +134,7 @@ export const MARKUP = `
+     <div class="cols" style="margin-top:32px">
+       <div class="card"><h3>Actividades por província</h3><div class="bars" id="a-prov"></div></div>
+       <div class="card"><h3>Actividades por tipo</h3><div class="bars" id="a-type"></div></div>
++      <div class="card"><h3>Voluntários por agência</h3><div class="bars" id="a-ag"></div></div>
+     </div>
+     <div id="k-box" class="hide">
+     <h2 style="margin-top:32px">Dados do KoboToolbox</h2>
+diff --git a/app/ui.js b/app/ui.js
+index 78747e3..5963b0a 100644
+--- a/app/ui.js
++++ b/app/ui.js
+@@ -8,6 +8,9 @@ const G = {
+   B: { n: 'Jornalista / Comunicador(a)', types: ['Programa de rádio', 'Debate (rádio, TV ou presencial)', 'Debate nas redes sociais / plataformas digitais', 'Live / podcast / entrevista', 'Programa temático de TV', 'Vídeo / reportagem', 'Artigo / peça escrita', 'Divulgação e amplificação de evento ou mensagem', 'Cobertura de evento', 'Participação em acção comunitária'] },
+   C: { n: 'Influenciador(a) digital / criador(a) de conteúdos', types: ['Publicação própria (vídeo / reel)', 'Live / transmissão', 'Série de stories / publicações', 'Participação em Orange Talk', 'Amplificação de Orange Talk', 'Participação em evento', 'Participação em sessão comunitária', 'Podcast / conversa digital'] },
+ };
++const AGENCIAS = ['ONU Mulheres', 'PNUD', 'UNFPA', 'UNESCO', 'OMS', 'Outra'];
++const SEM_AG = '__sem'; // filtro: voluntários sem agência indicada
++const agChip = p => (p?.ag ? `<span class="ag-chip">${esc(p.ag)}</span>` : '<span class="ag-chip vazio">Sem agência</span>');
+ const OUTRO = '__outro'; // opção "Outro tipo" na lista de tipos de actividade
+ const PROV = ['Cidade de Maputo', 'Maputo Província', 'Gaza', 'Inhambane', 'Sofala', 'Manica', 'Tete', 'Zambézia', 'Nampula', 'Cabo Delgado', 'Niassa', 'Nacional / Online'];
+ const EST = ['Planificada', 'Realizada', 'Adiada', 'Cancelada'];
+@@ -247,7 +250,7 @@ function regForm() {
+   cur = 'reg'; show('v-reg');
+   const p = mine.profile;
+   $('#r-nome').value = p.nome || ''; $('#r-grupo').innerHTML = opts(Object.keys(G).map(k => [k, G[k].n]), p.grupo);
+-  $('#r-org').value = p.org || ''; $('#r-cont').value = telFmt(p.cont); $('#r-email').value = p.email || ''; $('#r-wa').value = telFmt(p.wa || p.cont); $('#r-prov').innerHTML = opts(PROV, p.prov); $('#r-dist').value = p.dist || '';
++  $('#r-ag').innerHTML = opts(AGENCIAS, p.ag, 'Escolha a agência'); $('#r-org').value = p.org || ''; $('#r-cont').value = telFmt(p.cont); $('#r-email').value = p.email || ''; $('#r-wa').value = telFmt(p.wa || p.cont); $('#r-prov').innerHTML = opts(PROV, p.prov); $('#r-dist').value = p.dist || '';
+ }
+ 
+ /* ---------- diálogos ---------- */
+@@ -425,10 +428,11 @@ function bars(el, m) {
+ /* Painel: filtros e vista por voluntário */
+ function filtros() {
+   const sel = amode === 'vol' && avol ? all.find(p => p.uid === avol) || null : null;
+-  return { g: $('#fl-g').value, p: $('#fl-p').value, s: $('#fl-s').value, v: $('#fl-v').value, q: $('#fl-q').value.trim().toLowerCase(), sel };
++  return { a: $('#fl-a').value, g: $('#fl-g').value, p: $('#fl-p').value, s: $('#fl-s').value, v: $('#fl-v').value, q: $('#fl-q').value.trim().toLowerCase(), sel };
+ }
++const agOk = (pr, f) => !f.a || (f.a === SEM_AG ? !pr.ag : pr.ag === f.a);
+ function actMatch(x, f) {
+-  return (!f.sel || x.p.uid === f.sel.uid || isMembro(x.a, f.sel.uid)) && (!f.g || x.g === f.g) && (!f.p || x.a.prov === f.p) && (!f.s || situ(x.g, x.a)[0] === f.s) && (!f.v || (x.a.val?.estado || 'Por validar') === f.v)
++  return (!f.sel || x.p.uid === f.sel.uid || isMembro(x.a, f.sel.uid)) && agOk(x.p.profile, f) && (!f.g || x.g === f.g) && (!f.p || x.a.prov === f.p) && (!f.s || situ(x.g, x.a)[0] === f.s) && (!f.v || (x.a.val?.estado || 'Por validar') === f.v)
+     && (!f.q || [x.p.profile.nome, x.p.profile.org, x.a.local, x.a.tipo, x.a.titulo, x.a.dist, membrosTxt(x.a)].join(' ').toLowerCase().includes(f.q));
+ }
+ const dshort = d => { const x = new Date(d + 'T12:00:00'); return isNaN(x) ? d : `${x.getDate()} ${MESES[x.getMonth()]}`; };
+@@ -450,7 +454,7 @@ function renderVols(ppl, f) {
+   const o = $('#fl-o').value;
+   const L = ppl.map(p => ({ p, s: volStats(p) })).filter(({ p }) => {
+     const g = p.profile.grupo, ac = p.acts || [];
+-    return (!f.g || g === f.g) && (!f.p || p.profile.prov === f.p || ac.some(a => a.prov === f.p)) && (!f.s || ac.some(a => situ(g, a)[0] === f.s)) && (!f.v || ac.some(a => (a.val?.estado || 'Por validar') === f.v))
++    return agOk(p.profile, f) && (!f.g || g === f.g) && (!f.p || p.profile.prov === f.p || ac.some(a => a.prov === f.p)) && (!f.s || ac.some(a => situ(g, a)[0] === f.s)) && (!f.v || ac.some(a => (a.val?.estado || 'Por validar') === f.v))
+       && (!f.q || [p.profile.nome, p.profile.org, p.profile.cont, p.profile.email, p.profile.dist].join(' ').toLowerCase().includes(f.q));
+   });
+   const byName = (x, y) => (x.p.profile.nome || '').localeCompare(y.p.profile.nome || '', 'pt');
+@@ -461,7 +465,7 @@ function renderVols(ppl, f) {
+   for (const { p, s } of L) {
+     const w = k => (s.n ? Math.max(0, k) / s.n * 100 : 0).toFixed(1);
+     const tip = `${s.comp} completas · ${s.todo} pendentes · ${Math.max(0, s.n - s.comp - s.todo)} por realizar`;
+-    h += `<tr class="vx" data-v="${esc(p.uid)}" tabindex="0" title="Ver as actividades de ${esc(p.profile.nome)}"><td><b>${esc(p.profile.nome)}</b><br><small style="color:var(--mute)">${esc([G[p.profile.grupo]?.n, p.profile.org].filter(Boolean).join(' · '))}</small>`
++    h += `<tr class="vx" data-v="${esc(p.uid)}" tabindex="0" title="Ver as actividades de ${esc(p.profile.nome)}"><td><b>${esc(p.profile.nome)}</b> ${agChip(p.profile)}<br><small style="color:var(--mute)">${esc([G[p.profile.grupo]?.n, p.profile.org].filter(Boolean).join(' · '))}</small>`
+       + (s.n ? `<div class="vbar" title="${esc(tip)}"><i class="v-ok" style="width:${w(s.comp)}%"></i><i class="v-warn" style="width:${w(s.todo)}%"></i><i class="v-plan" style="width:${w(s.n - s.comp - s.todo)}%"></i></div>` : '')
+       + `</td><td>${esc([p.profile.dist, p.profile.prov].filter(Boolean).join(', '))}</td><td>${contactos(p.profile)}</td><td class="num">${s.n}</td><td class="num">${s.done}</td><td class="num">${s.comp}</td>`
+       + `<td class="num"><span class="pend${s.todo ? '' : ' zero'}">${s.todo}</span></td><td class="num">${s.val}</td><td>${s.next ? esc(dshort(s.next)) : '–'}</td></tr>`;
+@@ -473,7 +477,7 @@ function volHead(p) {
+   const rl = g === 'A' ? 'Pessoas alcançadas' : g === 'B' ? 'Audiência estimada' : 'Visualizações';
+   return `<div class="vhead card">
+    <div class="nav"><button class="back" id="v-back">← Todos os voluntários</button><span class="sp"></span><button class="btn sm" data-fotos="${esc(p.uid)}">Fotografias</button><button class="btn sm" data-pin="${esc(p.uid)}" data-nome="${esc(p.profile.nome)}">Repor PIN</button></div>
+-   <div><h2>${esc(p.profile.nome)}</h2><div class="meta">${esc([G[g]?.n, p.profile.org, p.profile.dist, p.profile.prov].filter(Boolean).join(' · '))}</div><div class="meta">${contactos(p.profile).replace(/<br>/g, ' · ')}</div></div>
++   <div><h2>${esc(p.profile.nome)} ${agChip(p.profile)}</h2><div class="ag-set"><label for="ag-${esc(p.uid)}">Agência responsável</label><select id="ag-${esc(p.uid)}" data-agsel="${esc(p.uid)}">${opts(AGENCIAS, p.profile.ag, 'Sem agência indicada')}</select></div><div class="meta">${esc([G[g]?.n, p.profile.org, p.profile.dist, p.profile.prov].filter(Boolean).join(' · '))}</div><div class="meta">${contactos(p.profile).replace(/<br>/g, ' · ')}</div></div>
+    <div class="stats">${[[s.n, 'Planificadas'], [s.done, 'Realizadas'], [s.comp, 'Com evidências completas'], [s.todo, 'Pendentes (por reportar ou sem evidências)'], [s.val, 'Por validar'], [fmt(s.reach), rl]].map(([n, l]) => `<div class="stat"><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join('')}</div>
+   </div>`;
+ }
+@@ -610,7 +614,7 @@ async function calPDF() {
+       doc.setDrawColor(219, 229, 237); doc.setLineWidth(0.3); doc.line(M, 22, W - M, 22);
+     };
+     cab();
+-    const f = filtros(), ft = [f.g && G[f.g]?.n, f.p, f.s, f.v, f.q && `pesquisa “${f.q}”`].filter(Boolean);
++    const f = filtros(), ft = [f.a && (f.a === SEM_AG ? 'Sem agência indicada' : f.a), f.g && G[f.g]?.n, f.p, f.s, f.v, f.q && `pesquisa “${f.q}”`].filter(Boolean);
+     doc.setTextColor(...PDF_TINTA); doc.setFontSize(10); doc.text('Todas as actividades' + (ft.length ? ' · Filtros: ' + ft.join(' · ') : ''), M, 28);
+     const L = dias.flatMap(k => porDia[k]), c = contas(L);
+     const resumo = [['Actividades', L.length], ['Realizadas', c.ok], ['Planificadas', c.plan], ['Por reportar', c.late], ['Adiadas / canceladas', c.no]];
+@@ -794,6 +798,7 @@ function renderAdmin() {
+     .map(([n, l]) => `<div class="stat"><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join('');
+   const bp = {}, bt = {}; for (const x of R) { bp[x.a.prov || '—'] = (bp[x.a.prov || '—'] || 0) + 1; bt[x.a.tipo || '—'] = (bt[x.a.tipo || '—'] || 0) + 1; }
+   bars($('#a-prov'), bp); bars($('#a-type'), bt);
++  const ba = {}; for (const p of ppl) { const k = p.profile.ag || 'Sem agência indicada'; ba[k] = (ba[k] || 0) + 1; } bars($('#a-ag'), ba);
+   const f = filtros(), vol = amode === 'vol', fot = amode === 'fot', cal = amode === 'cal';
+   if (vol && avol && !f.sel) avol = null;
+   for (const m of ['vol', 'all', 'cal', 'fot']) $('#a-mode-' + m).setAttribute('aria-selected', amode === m);
+@@ -832,19 +837,19 @@ function renderAdmin() {
+     }
+     if (!f.sel && fechados.has(x.p.uid)) continue;
+     const [s, c] = situ(x.g, x.a), key = x.a.id;
+-    h += `<tr class="x${marcadas.has(key) ? ' marc' : ''}" data-k="${esc(key)}"><td class="ck"><input type="checkbox" data-mk="${esc(key)}" aria-label="Seleccionar ${esc(x.a.titulo)}"${marcadas.has(key) ? ' checked' : ''}></td><td>${esc(x.a.data)} ${esc(x.a.ini)}–${esc(x.a.fim)}</td><td>${esc(x.p.profile.nome)}<br><small style="color:var(--mute)">${esc(G[x.g]?.n || '')}</small></td><td>${esc(x.a.titulo)}<br><small style="color:var(--mute)">${esc(x.a.tipo)}</small>${x.a.emgrupo && x.a.membros?.length ? '<br>' + chipGrupo(x.a) : ''}${f.sel && x.p.uid !== f.sel.uid ? `<br><small style="color:var(--mute)">Membro do grupo de ${esc(x.p.profile.nome)}</small>` : ''}</td><td>${esc(x.a.local)}<br><small style="color:var(--mute)">${esc([x.a.dist, x.a.prov].filter(Boolean).join(', '))}</small></td><td><span class="chip ${c}">${esc(s)}</span></td><td class="num">${x.a.estado === 'Realizada' ? fmt(reach(x.g, x.a)) : '–'}</td><td>${(x.a.ev || []).length ? evStrip(x.a.ev, 3, 'tiny') : '<span style="color:var(--mute)">0</span>'}</td><td>${vQuick(x)}${koboBadge(x.a)}</td></tr>`;
++    h += `<tr class="x${marcadas.has(key) ? ' marc' : ''}" data-k="${esc(key)}"><td class="ck"><input type="checkbox" data-mk="${esc(key)}" aria-label="Seleccionar ${esc(x.a.titulo)}"${marcadas.has(key) ? ' checked' : ''}></td><td>${esc(x.a.data)} ${esc(x.a.ini)}–${esc(x.a.fim)}</td><td>${esc(x.p.profile.nome)}<br><small style="color:var(--mute)">${esc([x.p.profile.ag, G[x.g]?.n].filter(Boolean).join(' · '))}</small></td><td>${esc(x.a.titulo)}<br><small style="color:var(--mute)">${esc(x.a.tipo)}</small>${x.a.emgrupo && x.a.membros?.length ? '<br>' + chipGrupo(x.a) : ''}${f.sel && x.p.uid !== f.sel.uid ? `<br><small style="color:var(--mute)">Membro do grupo de ${esc(x.p.profile.nome)}</small>` : ''}</td><td>${esc(x.a.local)}<br><small style="color:var(--mute)">${esc([x.a.dist, x.a.prov].filter(Boolean).join(', '))}</small></td><td><span class="chip ${c}">${esc(s)}</span></td><td class="num">${x.a.estado === 'Realizada' ? fmt(reach(x.g, x.a)) : '–'}</td><td>${(x.a.ev || []).length ? evStrip(x.a.ev, 3, 'tiny') : '<span style="color:var(--mute)">0</span>'}</td><td>${vQuick(x)}${koboBadge(x.a)}</td></tr>`;
+     if (open === key) h += `<tr class="det"><td colspan="9">${detail(x)}</td></tr>`;
+   }
+   $('#a-tab').innerHTML = h + '</tbody>';
+   for (const id of [...marcadas]) if (!R.some(x => x.a.id === id)) marcadas.delete(id);
+   }
+   bulkBar(vol && !f.sel || fot || cal ? [] : R.filter(x => actMatch(x, f)));
+-  let hp = `<thead><tr><th>Nome</th><th>Grupo</th><th>Organização / perfil</th><th>Província</th><th>Contacto</th><th class="num">Planif.</th><th class="num">Realiz.</th><th class="num">Complet.</th><th></th></tr></thead><tbody>`;
++  let hp = `<thead><tr><th>Nome</th><th>Agência</th><th>Grupo</th><th>Organização / perfil</th><th>Província</th><th>Contacto</th><th class="num">Planif.</th><th class="num">Realiz.</th><th class="num">Complet.</th><th></th></tr></thead><tbody>`;
+   for (const p of ppl) {
+     const ac = p.acts || [], g = p.profile.grupo, d = ac.filter(a => a.estado === 'Realizada');
+-    hp += `<tr><td>${esc(p.profile.nome)}</td><td>${esc(G[g]?.n || '')}</td><td>${esc(p.profile.org)}</td><td>${esc([p.profile.dist, p.profile.prov].filter(Boolean).join(', '))}</td><td>${contactos(p.profile)}</td><td class="num">${ac.length}</td><td class="num">${d.length}</td><td class="num">${d.filter(a => complete(g, a)).length}</td><td><button class="btn sm" data-pin="${esc(p.uid)}" data-nome="${esc(p.profile.nome)}">Repor PIN</button></td></tr>`;
++    hp += `<tr><td>${esc(p.profile.nome)}</td><td>${agChip(p.profile)}</td><td>${esc(G[g]?.n || '')}</td><td>${esc(p.profile.org)}</td><td>${esc([p.profile.dist, p.profile.prov].filter(Boolean).join(', '))}</td><td>${contactos(p.profile)}</td><td class="num">${ac.length}</td><td class="num">${d.length}</td><td class="num">${d.filter(a => complete(g, a)).length}</td><td><button class="btn sm" data-pin="${esc(p.uid)}" data-nome="${esc(p.profile.nome)}">Repor PIN</button></td></tr>`;
+   }
+-  if (!ppl.length) hp += `<tr><td colspan="9" style="color:var(--mute);padding:24px 8px">Ainda ninguém se registou.</td></tr>`;
++  if (!ppl.length) hp += `<tr><td colspan="10" style="color:var(--mute);padding:24px 8px">Ainda ninguém se registou.</td></tr>`;
+   $('#a-ppl').innerHTML = hp + '</tbody>';
+ }
+ function detail(x) {
+@@ -1016,7 +1021,7 @@ async function gerarPDF(tipo, itens, ambito) {
+         if (x.p.id !== ult) {
+           ult = x.p.id;
+           const dele = usar.filter(y => y.p.id === ult), feitas = dele.filter(y => y.a.estado === 'Realizada').length;
+-          const info = [G[x.p.grupo]?.n, txt(x.p.org), x.p.prov].filter(Boolean).join(' · ');
++          const info = [x.p.ag, G[x.p.grupo]?.n, txt(x.p.org), x.p.prov].filter(Boolean).join(' · ');
+           const conta = tipo === 'plan' ? `${dele.length} ${dele.length === 1 ? 'actividade' : 'actividades'} · ${feitas} ${feitas === 1 ? 'realizada' : 'realizadas'}` : `${dele.length} ${dele.length === 1 ? 'actividade realizada' : 'actividades realizadas'}`;
+           comHead.push([{ content: `${txt(x.p.nome)} · ${info ? info + ' · ' : ''}${conta}`, colSpan: nc, styles: { fillColor: [253, 238, 226], fontStyle: 'bold', fontSize: 9, textColor: PDF_TINTA, cellPadding: { top: 2.4, bottom: 2.4, left: 2.2, right: 2.2 } } }]);
+         }
+@@ -1051,8 +1056,8 @@ function pdfMeu(tipo) {
+ function pdfPainel(tipo) {
+   const f = filtros(), lista = amode === 'vol' && !f.sel;
+   const F = rows().filter(x => lista ? (!f.g || x.g === f.g) && (!f.p || x.a.prov === f.p) && (!f.s || situ(x.g, x.a)[0] === f.s)
+-    && (!f.q || [x.p.profile.nome, x.p.profile.org, x.p.profile.cont, x.p.profile.email, x.p.profile.dist].join(' ').toLowerCase().includes(f.q)) : actMatch(x, f));
+-  const filtrosTxt = [f.g && G[f.g]?.n, f.p, f.s, f.q && `pesquisa “${f.q}”`].filter(Boolean);
++    && agOk(x.p.profile, f) && (!f.q || [x.p.profile.nome, x.p.profile.org, x.p.profile.cont, x.p.profile.email, x.p.profile.dist].join(' ').toLowerCase().includes(f.q)) : actMatch(x, f));
++  const filtrosTxt = [f.a && (f.a === SEM_AG ? 'Sem agência indicada' : f.a), f.g && G[f.g]?.n, f.p, f.s, f.q && `pesquisa “${f.q}”`].filter(Boolean);
+   const ambito = f.sel ? `${f.sel.profile.nome} · ${[G[f.sel.profile.grupo]?.n, f.sel.profile.org, f.sel.profile.prov].filter(Boolean).join(' · ')}` : 'Todas as actividades';
+   gerarPDF(tipo, F.map(x => ({ p: x.p.profile, a: x.a })), ambito + (filtrosTxt.length ? ' · Filtros: ' + filtrosTxt.join(' · ') : ''));
+ }
+@@ -1081,6 +1086,8 @@ export function start() {
+   new MutationObserver(() => { for (const c of document.querySelectorAll('.stack td:not([data-l])')) { let i = 0, p = c; while ((p = p.previousElementSibling)) i += p.colSpan; c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || ''; } }).observe(document.body, { childList: true, subtree: true });
+   const grp = opts(Object.keys(G).map(k => [k, G[k].n]), '', 'Escolha o seu grupo');
+   $('#n-grupo').innerHTML = grp; $('#n-prov').innerHTML = opts(PROV, '', 'Escolha a província');
++  $('#fl-a').innerHTML = opts([...AGENCIAS, [SEM_AG, 'Sem agência indicada']], '', 'Todas');
++  $('#n-ag').innerHTML = opts(AGENCIAS, '', 'Escolha a agência');
+   $('#fl-g').innerHTML = opts(Object.keys(G).map(k => [k, G[k].n]), '', 'Todos');
+   $('#fl-p').innerHTML = opts(PROV, '', 'Todas');
+   $('#fl-s').innerHTML = opts(SIT, '', 'Todas');
+@@ -1094,7 +1101,7 @@ export function start() {
+   $('#f-new').addEventListener('submit', async e => {
+     e.preventDefault();
+     if ($('#n-pin').value !== $('#n-pin2').value) return toast('Os PINs não coincidem.', true);
+-    const b = { nome: $('#n-nome').value, grupo: $('#n-grupo').value, org: $('#n-org').value, cont: $('#n-cont').value, email: $('#n-email').value, wa: $('#n-wa-same').checked ? $('#n-cont').value : $('#n-wa').value, prov: $('#n-prov').value, dist: $('#n-dist').value, pin: $('#n-pin').value, tor: $('#n-tor').checked };
++    const b = { nome: $('#n-nome').value, grupo: $('#n-grupo').value, ag: $('#n-ag').value, org: $('#n-org').value, cont: $('#n-cont').value, email: $('#n-email').value, wa: $('#n-wa-same').checked ? $('#n-cont').value : $('#n-wa').value, prov: $('#n-prov').value, dist: $('#n-dist').value, pin: $('#n-pin').value, tor: $('#n-tor').checked };
+     try { await api('/api/auth/register', { method: 'POST', body: b }); toast('Registo criado. Guarde o seu PIN.'); await load(); }
+     catch (err) { toast(err.message, true); }
+   });
+@@ -1112,7 +1119,7 @@ export function start() {
+ 
+   $('#f-reg').addEventListener('submit', async e => {
+     e.preventDefault();
+-    const p = { nome: $('#r-nome').value.trim(), grupo: $('#r-grupo').value, org: $('#r-org').value.trim(), prov: $('#r-prov').value, dist: $('#r-dist').value.trim(), email: $('#r-email').value.trim(), wa: $('#r-wa').value.trim() };
++    const p = { nome: $('#r-nome').value.trim(), grupo: $('#r-grupo').value, ag: $('#r-ag').value, org: $('#r-org').value.trim(), prov: $('#r-prov').value, dist: $('#r-dist').value.trim(), email: $('#r-email').value.trim(), wa: $('#r-wa').value.trim() };
+     try { const r = await api('/api/me', { method: 'PUT', body: p }); Object.assign(mine.profile, p, { email: r.email, wa: r.wa }); cur = 'mine'; render(); toast('Registo actualizado.'); }
+     catch (err) { toast(err.message, true); }
+   });
+@@ -1189,6 +1196,13 @@ export function start() {
+     renderAdmin();
+   };
+   $('#a-ppl').addEventListener('click', pinClick);
++  $('#a-vhead').addEventListener('change', async e => {
++    const s = e.target.closest('[data-agsel]'); if (!s) return;
++    const uid = s.dataset.agsel, p = all.find(x => x.uid === uid); if (!p) return;
++    const antes = p.profile.ag;
++    try { await api('/api/admin/agencia', { method: 'POST', body: { id: uid, ag: s.value } }); p.profile.ag = s.value; toast(s.value ? `Agência: ${s.value}.` : 'Agência retirada.'); renderAdmin(); }
++    catch (err) { p.profile.ag = antes; toast(err.message, true); renderAdmin(); }
++  });
+   $('#a-vhead').addEventListener('click', e => {
+     if (e.target.closest('#v-back')) return fecharVol();
+     const fo = e.target.closest('[data-fotos]'); if (fo) { amode = 'fot'; gsel = fo.dataset.fotos; open = null; renderAdmin(); return; }
+@@ -1206,7 +1220,7 @@ export function start() {
+     if (e.target.closest('[data-gx]')) { gsel = null; renderAdmin(); }
+   });
+   $('#fl-o').addEventListener('change', renderAdmin);
+-  for (const id of ['#fl-g', '#fl-p', '#fl-s', '#fl-v']) $(id).addEventListener('change', renderAdmin);
++  for (const id of ['#fl-a', '#fl-g', '#fl-p', '#fl-s', '#fl-v']) $(id).addEventListener('change', renderAdmin);
+   $('#a-bulk').addEventListener('click', async e => {
+     const b = e.target.closest('[data-bulk]'); if (!b) return;
+     const k = b.dataset.bulk, f = filtros(), F = rows().filter(x => actMatch(x, f));
