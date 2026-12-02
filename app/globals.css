@@ -280,3 +280,4 @@ fieldset.grp-f{padding:10px 14px}fieldset.grp-f .chk{margin:0}
 .ag-chip.vazio{background:#f1f3f5;color:#6b7680;font-weight:400}
 .vhead h2 .ag-chip{font-size:13px;margin-left:6px}
 .ag-set{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}.ag-set label{margin:0;font-size:14px;color:var(--mute)}.ag-set select{width:auto;min-width:200px}
+.gal-grid figcaption .dl1{font-size:13px;color:var(--blue);text-decoration:underline}
