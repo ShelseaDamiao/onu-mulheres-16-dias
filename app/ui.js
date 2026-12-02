@@ -1,4 +1,3 @@
-import { upload } from '@vercel/blob/client';
 import { initLang, tr, lang } from './i18n';
 
 const $ = s => document.querySelector(s);
@@ -170,7 +169,7 @@ async function koboSync(tudo) {
     await loadAdmin(); renderAdmin(); koboLoad();
   } catch (e) { toast(e.message, true); } finally { b.disabled = false; }
 }
-const safeHref = u => /^https:\/\//.test(u) ? esc('/api/file?u=' + encodeURIComponent(u)) : '#';
+const safeHref = u => /^(https:\/\/|db:f[a-f0-9]{20}$)/.test(u) ? esc('/api/file?u=' + encodeURIComponent(u)) : '#';
 
 async function api(path, { method = 'GET', body } = {}) {
   const r = await fetch(path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
@@ -398,12 +397,13 @@ function repDlg(id) {
       $('#q-prog').textContent = `A carregar ${i + 1} de ${files.length}…`;
       try {
         const f = await shrink(f0);
-        if (f.size > 100 * 1024 * 1024) { toast(`“${f0.name}” tem mais de 100 MB.`, true); continue; }
-        const safe = f0.name.normalize('NFD').replace(/[^\w.-]+/g, '_').slice(-80) || 'ficheiro';
-        const res = await upload(`evid/${mine.profile.id}/${a.id}/${safe}`, f, { access: 'private', handleUploadUrl: '/api/upload', contentType: f.type || undefined });
-        const item = { url: res.url, k, type: f.type || res.contentType || '', nome: f0.name.slice(0, 120), em: new Date().toISOString() };
+        if (f.size > 30 * 1024 * 1024) { toast(`“${f0.name}” tem mais de 30 MB. Para vídeos longos, partilhe o link (YouTube, Facebook, Drive) no relato.`, true); continue; }
+        const tipo = f.type || tipoPorNome(f0.name);
+        const url = await enviarFicheiro(f, tipo, f0.name, pc => { $('#q-prog').textContent = `A carregar ${i + 1} de ${files.length}… ${pc}%`; });
+        const item = { url, k, type: tipo, nome: f0.name.slice(0, 120), em: new Date().toISOString() };
         const tb = await miniatura(f).catch(() => null);
-        if (tb) { const rt = await upload(`evid/${mine.profile.id}/${a.id}/th_${safe.replace(/\.\w+$/, '')}.jpg`, tb, { access: 'private', handleUploadUrl: '/api/upload', contentType: 'image/jpeg' }).catch(() => null); if (rt) item.th = rt.url; }
+        if (tb) item.th = await enviarFicheiro(tb, 'image/jpeg', 'miniatura.jpg').catch(() => undefined);
+        if (!item.th) delete item.th;
         a.ev.push(item); ok++;
       } catch (e) { toast(`Falhou o carregamento de ${f0.name}: ${e.message || 'erro'}`, true); }
     }
@@ -413,6 +413,23 @@ function repDlg(id) {
   $('#f-rep').addEventListener('submit', e => { e.preventDefault(); commit('Relato gravado.'); closeDlg(); });
 }
 
+// Envia um ficheiro para a base de dados, em partes de 2,5 MB. Devolve a referência "db:<id>".
+const tipoPorNome = n => ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif', pdf: 'application/pdf', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mp3: 'audio/mpeg', m4a: 'audio/mp4', ogg: 'audio/ogg', wav: 'audio/wav', aac: 'audio/aac' })[String(n).split('.').pop().toLowerCase()] || '';
+async function enviarFicheiro(f, tipo, nome, prog) {
+  const ini = await api('/api/ficheiro', { method: 'POST', body: { tipo, nome, tam: f.size } });
+  for (let n = 0; n < ini.partes; n++) {
+    const parte = f.slice(n * ini.parte, (n + 1) * ini.parte);
+    let feito = false, erro = '';
+    for (let t = 0; t < 3 && !feito; t++) {
+      const r = await fetch(`/api/ficheiro?id=${ini.id}&n=${n}`, { method: 'PUT', body: parte, headers: { 'content-type': 'application/octet-stream' } }).catch(() => null);
+      if (r?.ok) feito = true;
+      else { erro = r ? (await r.json().catch(() => ({}))).erro || '' : 'sem ligação à internet'; await new Promise(res => setTimeout(res, 1500 * (t + 1))); }
+    }
+    if (!feito) throw new Error(erro || 'falha no envio');
+    prog?.(Math.round((n + 1) / ini.partes * 100));
+  }
+  return 'db:' + ini.id;
+}
 // Miniatura pequena (até 360 px) de fotos e vídeos, para as listas do painel gastarem pouco.
 async function miniatura(f) {
   let src, w, h;

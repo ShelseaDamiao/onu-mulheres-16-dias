@@ -3,6 +3,7 @@ import { del } from '@vercel/blob';
 import { sql, ensure } from '@/lib/db';
 import { getSession } from '@/lib/auth';
 import { ok, fail, isBlobUrl } from '@/lib/util';
+import { isDbRef, dbId, infoFicheiro } from '@/lib/ficheiros';
 
 // Gera o token para o navegador enviar o ficheiro directamente para o Vercel Blob.
 export async function POST(req) {
@@ -32,6 +33,12 @@ export async function DELETE(req) {
   const s = await getSession();
   if (!s || s.role !== 'p') return fail('Sem sessão', 401);
   const { url, actId } = await req.json().catch(() => ({}));
+  if (isDbRef(url)) {
+    const f = await infoFicheiro(dbId(url));
+    if (f && f.pid !== s.pid) return fail('Sem permissão.', 403);
+    if (f) await sql()`DELETE FROM ficheiros WHERE id = ${f.id}`;
+    return ok({ ok: true });
+  }
   if (!isBlobUrl(url)) return fail('Ficheiro inválido.');
   if (!new URL(url).pathname.startsWith(`/evid/${s.pid}/`)) return fail('Sem permissão.', 403);
   await ensure();
