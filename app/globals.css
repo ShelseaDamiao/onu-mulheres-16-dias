@@ -281,3 +281,8 @@ fieldset.grp-f{padding:10px 14px}fieldset.grp-f .chk{margin:0}
 .vhead h2 .ag-chip{font-size:13px;margin-left:6px}
 .ag-set{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}.ag-set label{margin:0;font-size:14px;color:var(--mute)}.ag-set select{width:auto;min-width:200px}
 .gal-grid figcaption .dl1{font-size:13px;color:var(--blue);text-decoration:underline}
+.col-prov{margin:0 0 26px}.col-ps{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.col-p{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-left:4px solid var(--gc,#999);border-radius:8px;padding:3px 8px;background:#fff;font-size:14px}.col-p small{color:var(--mute)}.col-p .linkbtn{min-height:0;padding:0;font-size:14px;font-weight:700}.col-p .wa{font-size:12px}
+.col-h{margin:12px 0 6px;font-size:15px}.col-sug{margin:0 0 6px;padding-left:20px}.col-sug li{margin:0 0 6px}.col-sug small{color:var(--mute)}
+.col-ts{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}.col-t{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff}.col-t.junto{border-color:#9bd3a9;background:#f3fbf5}
+.col-tt{font-weight:700;margin:0 0 4px}.col-a{font-size:14px;margin:2px 0}.col-a span{display:inline-block;min-width:48px;color:var(--mute)}.col-a small{color:var(--mute)}

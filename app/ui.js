@@ -837,6 +837,74 @@ function renderGal(f) {
   $('#a-gal').innerHTML = h;
 }
 
+
+/* ---------- Colaboração: por província e, dentro de cada província, por tema / tipo de actividade ---------- */
+const GL = { A: 'Comunitário', B: 'Jornalista', C: 'Influenciador' };
+function colDados(f) {
+  const ativo = a => !['Cancelada'].includes(a.estado);
+  const pessoaOk = pr => agOk(pr, f) && (!f.g || pr.grupo === f.g)
+    && (!f.q || [pr.nome, pr.org, pr.dist].join(' ').toLowerCase().includes(f.q));
+  const prov = new Map(); // província -> { pessoas: Map(uid -> p), acts: [{p, a}] }
+  const box = k => { if (!prov.has(k)) prov.set(k, { pessoas: new Map(), acts: [] }); return prov.get(k); };
+  for (const p of all) {
+    const pr = p.profile; if (!pessoaOk(pr)) continue;
+    if (pr.prov && (!f.p || pr.prov === f.p)) box(pr.prov).pessoas.set(p.uid, p);
+    for (const a of p.acts || []) {
+      if (!ativo(a)) continue;
+      const k = a.prov || pr.prov; if (!k || (f.p && k !== f.p)) continue;
+      const b = box(k); b.pessoas.set(p.uid, p); b.acts.push({ p, a });
+    }
+  }
+  const L = [...prov.entries()].map(([k, b]) => {
+    const temas = new Map();
+    for (const x of b.acts) { const t = x.a.tipo || 'Sem tipo'; if (!temas.has(t)) temas.set(t, []); temas.get(t).push(x); }
+    const T = [...temas.entries()].map(([t, xs]) => ({ t, xs: xs.sort((x, y) => (x.a.data || '9').localeCompare(y.a.data || '9')), n: new Set(xs.map(x => x.p.uid)).size }))
+      .sort((x, y) => y.n - x.n || y.xs.length - x.xs.length || x.t.localeCompare(y.t, 'pt'));
+    const pes = [...b.pessoas.values()];
+    // Sugestões: acção comunitária (grupo A) + jornalistas/influenciadores da mesma província para cobrir e amplificar.
+    const mediaPessoas = pes.filter(p => p.profile.grupo !== 'A');
+    const sug = b.acts.filter(x => x.p.profile.grupo === 'A' && x.a.estado !== 'Realizada' && (!x.a.data || x.a.data >= today()))
+      .sort((x, y) => (x.a.data || '9').localeCompare(y.a.data || '9'))
+      .map(x => ({ x, com: mediaPessoas.filter(m => m.uid !== x.p.uid) })).filter(s => s.com.length);
+    return { k, pes, acts: b.acts, T, sug };
+  }).filter(x => x.pes.length).sort((x, y) => y.pes.length - x.pes.length || x.k.localeCompare(y.k, 'pt'));
+  return L;
+}
+function pessoaChip(p) {
+  const pr = p.profile, n = waNum(pr);
+  return `<span class="col-p ${GCOR[pr.grupo] || ''}"><button class="linkbtn" data-ficha="${esc(p.uid)}">${esc(pr.nome)}</button><small>${esc([GL[pr.grupo], pr.ag].filter(Boolean).join(' · '))}</small>${n.length >= 9 ? `<a class="wa" href="https://wa.me/${esc(n)}" target="_blank" rel="noopener" title="WhatsApp">WhatsApp</a>` : ''}</span>`;
+}
+function renderCol(f) {
+  const L = colDados(f);
+  let h = `<div class="gal-top"><span>Quem pode trabalhar em conjunto: primeiro por província, depois por tema ou tipo de actividade. Segue os filtros acima.</span><span class="sp"></span><button class="btn sm" data-colxls>Descarregar planilha (Excel)</button></div>`;
+  if (!L.length) h += '<div class="empty"><p>Sem voluntários para os filtros escolhidos.</p></div>';
+  for (const pv of L) {
+    const cont = { A: 0, B: 0, C: 0 }; for (const p of pv.pes) cont[p.profile.grupo] = (cont[p.profile.grupo] || 0) + 1;
+    h += `<section class="col-prov"><div class="gal-h"><b>${esc(pv.k)}</b><span class="m">${pv.pes.length} ${pv.pes.length === 1 ? 'voluntário' : 'voluntários'} · ${Object.entries(cont).filter(([, n]) => n).map(([g, n]) => `${n} ${GL[g].toLowerCase()}${n > 1 ? 's' : ''}`).join(' · ')} · ${pv.acts.length} ${pv.acts.length === 1 ? 'actividade' : 'actividades'}</span></div>
+      <div class="col-ps">${pv.pes.sort((x, y) => (x.profile.grupo + x.profile.nome).localeCompare(y.profile.grupo + y.profile.nome, 'pt')).map(pessoaChip).join('')}</div>`;
+    if (pv.sug.length) h += `<h4 class="col-h">Sugestões de colaboração</h4><ul class="col-sug">${pv.sug.slice(0, 8).map(({ x, com }) => `<li><b>${esc(x.a.titulo || x.a.tipo)}</b> — ${esc(x.p.profile.nome)}${x.a.data ? ` · ${esc(dshort(x.a.data))}` : ''}${x.a.local ? ` · ${esc(x.a.local)}` : ''}<br><small>Pode ser coberta ou amplificada por: ${com.map(m => `${esc(m.profile.nome)} (${esc(GL[m.profile.grupo])})`).join(', ')}</small></li>`).join('')}</ul>`;
+    if (pv.T.length) h += `<h4 class="col-h">Por tema / tipo de actividade</h4><div class="col-ts">${pv.T.map(t => `<div class="col-t${t.n > 1 ? ' junto' : ''}"><div class="col-tt">${esc(t.t)}${t.n > 1 ? ` <span class="chip c-ok">${t.n} voluntários — podem juntar-se</span>` : ''}</div>${t.xs.map(x => `<div class="col-a"><span>${esc(x.a.data ? dshort(x.a.data) : 'sem data')}</span> ${esc(x.a.titulo || x.a.tipo)} <small>— ${esc(x.p.profile.nome)}${x.a.local ? ', ' + esc(x.a.local) : ''}</small></div>`).join('')}</div>`).join('')}</div>`;
+    else h += '<p class="sec-p">Ainda sem actividades planificadas nesta província.</p>';
+    h += '</section>';
+  }
+  $('#a-col').innerHTML = h;
+}
+// Planilha (CSV com ; e acentos, abre directamente no Excel).
+function colCSV() {
+  const L = colDados(filtros()), linhas = [['Província', 'Tema / tipo de actividade', 'Voluntários com este tema na província', 'Actividade', 'Data', 'Local', 'Voluntário', 'Grupo', 'Agência', 'WhatsApp', 'Pode colaborar com (mesma província)']];
+  for (const pv of L) {
+    for (const t of pv.T) for (const x of t.xs) {
+      const pr = x.p.profile, outros = pv.pes.filter(o => o.uid !== x.p.uid);
+      const par = pr.grupo === 'A' ? outros.filter(o => o.profile.grupo !== 'A') : outros.filter(o => o.profile.grupo === 'A');
+      linhas.push([pv.k, t.t, t.n, x.a.titulo || '', x.a.data || '', x.a.local || '', pr.nome, GL[pr.grupo] || '', pr.ag || '', waNum(pr), [...new Set([...t.xs.filter(y => y.p.uid !== x.p.uid).map(y => y.p.profile.nome), ...par.map(o => o.profile.nome)])].join('; ')]);
+    }
+    for (const p of pv.pes) if (!pv.acts.some(x => x.p.uid === p.uid)) linhas.push([pv.k, '(sem actividades planificadas)', '', '', '', '', p.profile.nome, GL[p.profile.grupo] || '', p.profile.ag || '', waNum(p.profile), pv.pes.filter(o => o.uid !== p.uid).map(o => o.profile.nome).join('; ')]);
+  }
+  const csv = '﻿' + linhas.map(l => l.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })), el = document.createElement('a');
+  el.href = url; el.download = `16dias_colaboracao_${today()}.csv`; document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
 /* ---------- Validação ---------- */
 // Fecha o detalhe da actividade e volta à lista, com a linha à vista.
 function fecharDet(id) { open = null; renderAdmin(); const tr = $(`#a-tab tr.x[data-k="${CSS.escape(id)}"]`); if (tr) { tr.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); tr.classList.add('flash'); setTimeout(() => tr.classList.remove('flash'), 1600); } }
@@ -901,14 +969,15 @@ function renderAdmin() {
   const bp = {}, bt = {}; for (const x of R) { bp[x.a.prov || '—'] = (bp[x.a.prov || '—'] || 0) + 1; bt[x.a.tipo || '—'] = (bt[x.a.tipo || '—'] || 0) + 1; }
   bars($('#a-prov'), bp); bars($('#a-type'), bt);
   const ba = {}; for (const p of ppl) { const k = p.profile.ag || 'Sem agência indicada'; ba[k] = (ba[k] || 0) + 1; } bars($('#a-ag'), ba);
-  const f = filtros(), vol = amode === 'vol', fot = amode === 'fot', cal = amode === 'cal';
+  const f = filtros(), vol = amode === 'vol', fot = amode === 'fot', cal = amode === 'cal', col = amode === 'col';
   if (vol && avol && !f.sel) avol = null;
-  for (const m of ['vol', 'all', 'cal', 'fot']) $('#a-mode-' + m).setAttribute('aria-selected', amode === m);
+  for (const m of ['vol', 'all', 'cal', 'fot', 'col']) $('#a-mode-' + m).setAttribute('aria-selected', amode === m);
   $('#fl-o-box').classList.toggle('hide', !vol || !!f.sel);
   $('#a-vol-box').classList.toggle('hide', !vol || !!f.sel);
-  $('#a-tab-box').classList.toggle('hide', fot || cal || (vol && !f.sel));
+  $('#a-tab-box').classList.toggle('hide', fot || cal || col || (vol && !f.sel));
   $('#a-gal').classList.toggle('hide', !fot);
   $('#a-cal').classList.toggle('hide', !cal);
+  $('#a-col').classList.toggle('hide', !col);
   $('#a-ppl-box').classList.toggle('hide', amode !== 'all');
   $('#a-vhead').innerHTML = f.sel ? volHead(f.sel) : '';
   $('#a-tab').classList.toggle('vsel', !!f.sel);
@@ -916,6 +985,7 @@ function renderAdmin() {
   $('#fl-q').placeholder = vol && !f.sel ? 'Nome, organização, contacto…' : 'Nome, local, tipo…';
   if (fot) renderGal(f);
   else if (cal) renderCal(f);
+  else if (col) renderCol(f);
   else if (vol && !f.sel) renderVols(ppl, f);
   else {
   const F = R.filter(x => actMatch(x, f));
@@ -945,7 +1015,7 @@ function renderAdmin() {
   $('#a-tab').innerHTML = h + '</tbody>';
   for (const id of [...marcadas]) if (!R.some(x => x.a.id === id)) marcadas.delete(id);
   }
-  bulkBar(vol && !f.sel || fot || cal ? [] : R.filter(x => actMatch(x, f)));
+  bulkBar(vol && !f.sel || fot || cal || col ? [] : R.filter(x => actMatch(x, f)));
   let hp = `<thead><tr><th>Nome</th><th>Agência</th><th>Grupo</th><th>Organização / perfil</th><th>Província</th><th>Contacto</th><th class="num">Planif.</th><th class="num">Realiz.</th><th class="num">Complet.</th><th></th></tr></thead><tbody>`;
   for (const p of ppl) {
     const ac = p.acts || [], g = p.profile.grupo, d = ac.filter(a => a.estado === 'Realizada');
@@ -1316,6 +1386,11 @@ export function start() {
   $('#a-mode-all').onclick = () => setMode('all');
   $('#a-mode-fot').onclick = () => setMode('fot');
   $('#a-mode-cal').onclick = () => setMode('cal');
+  $('#a-mode-col').onclick = () => setMode('col');
+  $('#a-col').addEventListener('click', e => {
+    if (e.target.closest('[data-colxls]')) return colCSV();
+    const fi = e.target.closest('[data-ficha]'); if (fi) { amode = 'vol'; abrirVol(fi.dataset.ficha); }
+  });
   $('#a-cal').addEventListener('click', calClick);
   $('#a-gal').addEventListener('click', e => {
     const z = e.target.closest('[data-zip]'); if (z) { descarregarZip(z.dataset.zip, z); return; }

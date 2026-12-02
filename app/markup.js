@@ -99,6 +99,7 @@ export const MARKUP = `
         <button role="tab" id="a-mode-all" aria-selected="false">Todas as actividades</button>
         <button role="tab" id="a-mode-cal" aria-selected="false">Calendário</button>
         <button role="tab" id="a-mode-fot" aria-selected="false">Fotografias</button>
+        <button role="tab" id="a-mode-col" aria-selected="false">Colaboração</button>
       </div>
       <span class="sp"></span>
       <button class="btn sm" id="b-ref">Actualizar</button>
@@ -127,6 +128,7 @@ export const MARKUP = `
     <div class="scroll" id="a-tab-box"><table class="stack" id="a-tab"></table></div>
     <div id="a-gal" class="hide"></div>
     <div id="a-cal" class="hide"></div>
+    <div id="a-col" class="hide"></div>
     <div id="a-ppl-box">
       <h2 style="margin-top:32px">Participantes</h2>
       <div class="scroll"><table class="stack" id="a-ppl"></table></div>
