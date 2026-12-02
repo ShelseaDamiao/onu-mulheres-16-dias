@@ -159,7 +159,7 @@ const D = {
   '+ Nova actividade': '+ New activity',
   'Nova actividade': 'New activity',
   'Ainda não planificou nenhuma actividade': 'You have not planned any activities yet',
-  'Carregue em “+ Nova actividade” e indique o quê, onde e quando. Prazo para o plano completo: 27 de Novembro.': 'Click “+ New activity” and say what, where and when. Deadline for the full plan: 27 November.',
+  'Carregue em “+ Nova actividade” e indique o quê, onde e quando. Também pode registar actividades que já realizou, mesmo de dias anteriores.': 'Click “+ New activity” and say what, where and when. You can also record activities you have already carried out, including on earlier days.',
   'Relatar e evidências': 'Report and evidence',
   'Editar plano': 'Edit plan',
   'Comentário da ONU Mulheres:': 'UN Women comment:',
@@ -180,7 +180,8 @@ const D = {
   'Em grupo': 'Group activity',
   'Actividade em grupo:': 'Group activity:',
   // Plano
-  'Indique o que vai fazer, onde e quando.': 'Say what you will do, where and when.',
+  'Indique o que vai fazer, ou o que já fez, onde e quando. Pode registar actividades de dias anteriores.': 'Say what you will do, or what you have done, where and when. You can record activities from earlier days.',
+  'Actividade registada. Agora relate o que aconteceu e carregue as evidências.': 'Activity recorded. Now report what happened and upload the evidence.',
   'Tipo de actividade': 'Type of activity',
   'Escolha o tipo': 'Choose the type',
   'Qual é o tipo de actividade?': 'What type of activity is it?',
