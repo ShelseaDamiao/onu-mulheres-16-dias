@@ -1,0 +1,108 @@
+diff --git a/app/api/file/route.js b/app/api/file/route.js
+index ec7c167..9017a3b 100644
+--- a/app/api/file/route.js
++++ b/app/api/file/route.js
+@@ -18,7 +18,8 @@ export async function GET(req) {
+     headers: {
+       'content-type': r.blob?.contentType || 'application/octet-stream',
+       'content-disposition': `${new URL(req.url).searchParams.get('dl') ? 'attachment' : 'inline'}; filename="${nome}"`,
+-      'cache-control': 'private, max-age=3600',
++      // Cada ficheiro tem um endereço único e nunca muda: o navegador guarda-o e não o volta a pedir.
++      'cache-control': 'private, max-age=31536000, immutable',
+       'x-content-type-options': 'nosniff',
+     },
+   });
+diff --git a/app/ui.js b/app/ui.js
+index 5963b0a..d09ec66 100644
+--- a/app/ui.js
++++ b/app/ui.js
+@@ -76,15 +76,18 @@ const contactos = p => [`Tel. ${esc(telFmt(p.cont))}`, p.email ? `<a href="mailt
+ // Evidências: miniaturas (foto, vídeo, áudio, PDF) e visualizador em ecrã inteiro.
+ const evKind = t => { t = String(t || '').toLowerCase(); return /^image\/(heic|heif)/.test(t) ? 'heic' : /^image\//.test(t) ? 'img' : /^video\//.test(t) ? 'video' : /^audio\//.test(t) ? 'audio' : /pdf/.test(t) ? 'pdf' : 'doc'; };
+ const EV_ICON = { video: '▶ Vídeo', audio: '♪ Áudio', pdf: 'PDF', heic: 'Foto (HEIC)', doc: 'Ficheiro' };
+-function thumbInner(t, src, alt = '') {
++// Miniaturas: usa a versão pequena (th) quando existe; vídeos sem miniatura mostram só o ícone,
++// para não descarregar o vídeo inteiro só para o mostrar na lista.
++function thumbInner(t, src, alt = '', th = '') {
+   const k = evKind(t);
++  if (th) return `<img src="${th}" alt="${esc(alt)}" loading="lazy">${k === 'video' ? '<span class="play">▶</span>' : ''}`;
+   if (k === 'img') return `<img src="${src}" alt="${esc(alt)}" loading="lazy">`;
+-  if (k === 'video') return `<video src="${src}#t=0.5" preload="metadata" muted playsinline></video><span class="play">▶</span>`;
++  if (k === 'video') return `<span class="ico ico-video">${esc(EV_ICON.video)}</span>`;
+   return `<span class="ico ico-${k}">${esc(EV_ICON[k])}</span>`;
+ }
+ function evLink(e, legenda) {
+   const src = safeHref(e.url), cap = legenda || [EVK[e.k] || e.k, e.nome].filter(Boolean).join(' · ');
+-  return `<a class="th" href="${src}" target="_blank" rel="noopener" data-lb data-t="${esc(e.type)}" data-cap="${esc(cap)}">${thumbInner(e.type, src, EVK[e.k] || '')}</a>`;
++  return `<a class="th" href="${src}" target="_blank" rel="noopener" data-lb data-t="${esc(e.type)}" data-cap="${esc(cap)}">${thumbInner(e.type, src, EVK[e.k] || '', e.th ? safeHref(e.th) : '')}</a>`;
+ }
+ // Faixa de miniaturas no cartão da actividade (as restantes ficam acessíveis no visualizador).
+ function evStrip(evs, max = 6, cls = '') {
+@@ -385,7 +388,7 @@ function repDlg(id) {
+     if (!b.dataset.c) { b.dataset.c = 1; b.textContent = 'Confirmar'; return; }
+     const [ev] = a.ev.splice(Number(b.dataset.rm), 1); drawEv();
+     await commit('Evidência removida.');
+-    if (ev) api('/api/upload', { method: 'DELETE', body: { url: ev.url, actId: a.id } }).catch(() => {});
++    if (ev) for (const u of [ev.url, ev.th].filter(Boolean)) api('/api/upload', { method: 'DELETE', body: { url: u, actId: a.id } }).catch(() => {});
+   });
+   $('#q-x').onclick = closeDlg;
+   $('#q-up').onclick = async () => {
+@@ -398,7 +401,10 @@ function repDlg(id) {
+         if (f.size > 100 * 1024 * 1024) { toast(`“${f0.name}” tem mais de 100 MB.`, true); continue; }
+         const safe = f0.name.normalize('NFD').replace(/[^\w.-]+/g, '_').slice(-80) || 'ficheiro';
+         const res = await upload(`evid/${mine.profile.id}/${a.id}/${safe}`, f, { access: 'private', handleUploadUrl: '/api/upload', contentType: f.type || undefined });
+-        a.ev.push({ url: res.url, k, type: f.type || res.contentType || '', nome: f0.name.slice(0, 120), em: new Date().toISOString() }); ok++;
++        const item = { url: res.url, k, type: f.type || res.contentType || '', nome: f0.name.slice(0, 120), em: new Date().toISOString() };
++        const tb = await miniatura(f).catch(() => null);
++        if (tb) { const rt = await upload(`evid/${mine.profile.id}/${a.id}/th_${safe.replace(/\.\w+$/, '')}.jpg`, tb, { access: 'private', handleUploadUrl: '/api/upload', contentType: 'image/jpeg' }).catch(() => null); if (rt) item.th = rt.url; }
++        a.ev.push(item); ok++;
+       } catch (e) { toast(`Falhou o carregamento de ${f0.name}: ${e.message || 'erro'}`, true); }
+     }
+     btn.disabled = false; $('#q-prog').textContent = ''; $('#q-f').value = ''; drawEv();
+@@ -407,11 +413,32 @@ function repDlg(id) {
+   $('#f-rep').addEventListener('submit', e => { e.preventDefault(); commit('Relato gravado.'); closeDlg(); });
+ }
+ 
++// Miniatura pequena (até 360 px) de fotos e vídeos, para as listas do painel gastarem pouco.
++async function miniatura(f) {
++  let src, w, h;
++  if (/^image\/(jpeg|png|webp)$/.test(f.type)) { src = await createImageBitmap(f); w = src.width; h = src.height; }
++  else if (/^video\//.test(f.type)) {
++    const url = URL.createObjectURL(f), v = document.createElement('video');
++    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
++    try {
++      await new Promise((ok, ko) => { v.onloadeddata = ok; v.onerror = ko; setTimeout(ko, 8000); });
++      v.currentTime = Math.min(1, (v.duration || 2) / 2);
++      await new Promise((ok, ko) => { v.onseeked = ok; setTimeout(ko, 8000); });
++    } catch { URL.revokeObjectURL(url); return null; }
++    src = v; w = v.videoWidth; h = v.videoHeight; setTimeout(() => URL.revokeObjectURL(url), 1000);
++  } else return null;
++  if (!w || !h) return null;
++  const s = Math.min(1, 360 / Math.max(w, h)), c = document.createElement('canvas');
++  c.width = Math.round(w * s); c.height = Math.round(h * s);
++  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
++  const b = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.7));
++  return b ? new File([b], 'miniatura.jpg', { type: 'image/jpeg' }) : null;
++}
+ // Reduz fotografias grandes antes de enviar (poupa dados móveis).
+ async function shrink(f) {
+-  if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size < 1.5e6) return f;
++  if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size < 6e5) return f;
+   try {
+-    const bmp = await createImageBitmap(f); const s = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
++    const bmp = await createImageBitmap(f); const s = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+     const c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+     const b = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.82));
+diff --git a/lib/util.js b/lib/util.js
+index e07c5e6..d6c9794 100644
+--- a/lib/util.js
++++ b/lib/util.js
+@@ -40,6 +40,7 @@ export function cleanActivity(a) {
+   const ev = Array.isArray(a?.ev) ? a.ev.filter(e => isBlobUrl(e?.url)).slice(0, 60).map(e => ({
+     url: e.url, k: ['lista', 'foto', 'captura', 'media', 'outro'].includes(e.k) ? e.k : 'outro',
+     type: str(e.type, 80), nome: str(e.nome, 120), em: str(e.em, 40),
++    ...(isBlobUrl(e.th) ? { th: e.th } : {}),
+   })) : [];
+   const d = str(a?.data, 10);
+   return {
