@@ -18,7 +18,8 @@ export async function GET(req) {
     headers: {
       'content-type': r.blob?.contentType || 'application/octet-stream',
       'content-disposition': `${new URL(req.url).searchParams.get('dl') ? 'attachment' : 'inline'}; filename="${nome}"`,
-      'cache-control': 'private, max-age=3600',
+      // Cada ficheiro tem um endereço único e nunca muda: o navegador guarda-o e não o volta a pedir.
+      'cache-control': 'private, max-age=31536000, immutable',
       'x-content-type-options': 'nosniff',
     },
   });
