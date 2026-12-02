@@ -220,32 +220,40 @@ function render() {
   const p = mine.profile, g = p.grupo, acts = mine.acts || [];
   $('#me-name').textContent = p.nome;
   $('#me-meta').textContent = [G[g]?.n, p.org, p.prov, p.dist].filter(Boolean).join(' · ');
+  // Actividades em grupo em que participa (organizadas por outros) entram na mesma lista, por data.
+  const outras = (mine.grupo || []).map(a => ({ ...a, _grupo: true }));
+  const todas = [...acts, ...outras];
   const done = acts.filter(a => a.estado === 'Realizada'), comp = done.filter(a => complete(g, a)), pend = acts.filter(a => situ(g, a)[0] === 'Por reportar');
   const rl = g === 'A' ? 'Pessoas alcançadas' : g === 'B' ? 'Audiência estimada' : 'Visualizações';
-  $('#me-stats').innerHTML = [[acts.length, 'Planificadas'], [done.length, 'Realizadas'], [comp.length, 'Com evidências completas'], [pend.length, 'Por reportar'], [fmt(done.reduce((s, a) => s + reach(g, a), 0)), rl]]
+  $('#me-stats').innerHTML = [[todas.length, 'Planificadas'], [todas.filter(a => a.estado === 'Realizada').length, 'Realizadas'], [comp.length, 'Com evidências completas'], [pend.length, 'Por reportar'], [fmt(done.reduce((s, a) => s + reach(g, a), 0)), rl]]
     .map(([n, l]) => `<div class="stat"><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join('');
-  const outras = sortActs(mine.grupo || []);
-  const blocoGrupo = outras.length ? `<h2 class="sec-h">Actividades em grupo em que participa</h2><p class="sec-p">Organizadas por outros voluntários, que o(a) adicionaram como membro. Quem organiza faz o relato e carrega as evidências.</p>`
-    + outras.map(a => `<div class="act act-grp"><div class="t">${esc(a.ini || '--:--')}<small>${esc(a.data ? dshort(a.data) : '')}</small></div><div>
+  if (!todas.length) { $('#me-list').innerHTML = `<div class="empty"><h3>Ainda não planificou nenhuma actividade</h3><p>Carregue em “+ Nova actividade” e indique o quê, onde e quando. Também pode registar actividades que já realizou, mesmo de dias anteriores.</p></div>`; return; }
+  let last = '', h = '';
+  for (const a of sortActs(todas)) {
+    if (a.data !== last) { last = a.data; h += `<div class="day">${esc(dlabel(a.data))}</div>`; }
+    const v = a.val || {};
+    const valChip = v.estado && v.estado !== 'Por validar' ? `<span class="chip ${v.estado === 'Validada' ? 'c-ok' : 'c-blue'}">ONU Mulheres: ${esc(v.estado)}</span>` : '';
+    if (a._grupo) {
+      h += `<div class="act act-grp"><div class="t">${esc(a.ini || '--:--')}<small>até ${esc(a.fim || '--:--')}</small></div><div>
      <h3>${esc(a.titulo || a.tipo)}</h3>
      <div class="m">${esc(a.tipo)} · ${esc(a.local)}${a.dist ? ', ' + esc(a.dist) : ''} · ${esc(a.prov)}</div>
      <div class="m"><b>Organizada por:</b> ${esc(a.org)} · <b>Membros:</b> ${esc(membrosTxt(a))}</div>
-     <div class="chips"><span class="chip ${situ('X', a)[1]}">${esc(a.estado || 'Planificada')}</span>${chipGrupo(a)}</div></div></div>`).join('') : '';
-  if (!acts.length) { $('#me-list').innerHTML = `<div class="empty"><h3>Ainda não planificou nenhuma actividade</h3><p>Carregue em “+ Nova actividade” e indique o quê, onde e quando. Também pode registar actividades que já realizou, mesmo de dias anteriores.</p></div>` + blocoGrupo; return; }
-  let last = '', h = '';
-  for (const a of sortActs(acts)) {
-    if (a.data !== last) { last = a.data; h += `<div class="day">${esc(dlabel(a.data))}</div>`; }
-    const [s, c] = situ(g, a), v = a.val || {};
+     <div class="chips"><span class="chip ${situ('X', a)[1]}">${esc(a.estado || 'Planificada')}</span>${chipGrupo(a)}<span class="chip c-plan">${(a.ev || []).length} evidência(s)</span>${valChip}</div>
+     ${evStrip(a.ev)}<p class="sec-p" style="margin:6px 0 0">Actividade em grupo: quem organiza (${esc(a.org)}) faz o relato e carrega as evidências.</p>
+    </div></div>`;
+      continue;
+    }
+    const [st, c] = situ(g, a);
     h += `<div class="act"><div class="t">${esc(a.ini || '--:--')}<small>até ${esc(a.fim || '--:--')}</small></div><div>
      <h3>${esc(a.titulo || a.tipo)}</h3>
      <div class="m">${esc(a.tipo)} · ${esc(a.local)}${a.dist ? ', ' + esc(a.dist) : ''} · ${esc(a.prov)}</div>
      ${a.emgrupo && a.membros?.length ? `<div class="m"><b>Membros do grupo:</b> ${esc(membrosTxt(a))}</div>` : ''}
-     <div class="chips"><span class="chip ${c}">${esc(s)}</span>${chipGrupo(a)}<span class="chip c-plan">${(a.ev || []).length} evidência(s)</span>${v.estado && v.estado !== 'Por validar' ? `<span class="chip ${v.estado === 'Validada' ? 'c-ok' : 'c-blue'}">ONU Mulheres: ${esc(v.estado)}</span>` : ''}</div>
+     <div class="chips"><span class="chip ${c}">${esc(st)}</span>${chipGrupo(a)}<span class="chip c-plan">${(a.ev || []).length} evidência(s)</span>${valChip}</div>
      ${v.nota ? `<div class="note" style="margin:6px 0"><b>Comentário da ONU Mulheres:</b> ${esc(v.nota)}</div>` : ''}
      ${evStrip(a.ev)}<div class="row"><button class="btn sm pri" data-rep="${esc(a.id)}">Relatar e evidências</button><button class="btn sm" data-ed="${esc(a.id)}">Editar plano</button></div>
     </div></div>`;
   }
-  $('#me-list').innerHTML = h + blocoGrupo;
+  $('#me-list').innerHTML = h;
 }
 
 function regForm() {
@@ -486,15 +494,18 @@ function actMatch(x, f) {
 const dshort = d => { const x = new Date(d + 'T12:00:00'); return isNaN(x) ? d : `${x.getDate()} ${MESES[x.getMonth()]}`; };
 function volStats(p) {
   const g = p.profile.grupo, ac = p.acts || [], t = today();
-  const s = { n: ac.length, done: 0, comp: 0, pend: 0, falta: 0, val: 0, reach: 0, next: '' };
+  // Actividades em grupo em que é membro (organizadas por outros): contam como planificadas/realizadas;
+  // o relato e as evidências continuam a cargo de quem organiza.
+  const gr = all.flatMap(o => o.uid === p.uid ? [] : (o.acts || []).filter(a => isMembro(a, p.uid)));
+  const s = { n: ac.length + gr.length, done: gr.filter(a => a.estado === 'Realizada').length, comp: 0, pend: 0, falta: 0, val: 0, reach: 0, next: '' };
   for (const a of ac) {
     if (a.estado === 'Realizada') {
       s.done++; s.reach += reach(g, a);
       if (complete(g, a)) s.comp++; else s.falta++;
       if (!a.val?.estado || a.val.estado === 'Por validar') s.val++;
     } else if (situ(g, a)[0] === 'Por reportar') s.pend++;
-    if (a.data && a.data >= t && !['Cancelada', 'Realizada'].includes(a.estado) && (!s.next || a.data < s.next)) s.next = a.data;
   }
+  for (const a of [...ac, ...gr]) if (a.data && a.data >= t && !['Cancelada', 'Realizada'].includes(a.estado) && (!s.next || a.data < s.next)) s.next = a.data;
   s.todo = s.pend + s.falta;
   return s;
 }
