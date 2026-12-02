@@ -51,9 +51,11 @@ function dlabel(d) { if (!d) return 'Sem data'; const x = new Date(d + 'T12:00:0
 const links = a => String(a.r?.links || '').split(/\s+/).filter(x => /^https?:\/\//.test(x));
 const cnt = (a, k) => (a.ev || []).filter(e => e.k === k).length;
 function reqs(g, a) {
-  if (g === 'A') return [['Pessoas alcançadas', reach('A', a) > 0], ['Fotografia ou lista de presença', cnt(a, 'foto') + cnt(a, 'lista') >= 1], ['Relato preenchido', !!a.r?.desc]];
-  if (g === 'B') return [['Link ou ficheiro da peça', links(a).length + cnt(a, 'media') >= 1], ['Audiência ou alcance', reach('B', a) > 0], ['Relato preenchido', !!a.r?.desc]];
-  return [['Link da publicação', links(a).length >= 1], ['Captura de métricas', cnt(a, 'captura') >= 1], ['Relato preenchido', !!a.r?.desc]];
+  // O tipo de evidência já não se escolhe: qualquer ficheiro carregado conta.
+  const nev = (a.ev || []).length;
+  if (g === 'A') return [['Pessoas alcançadas', reach('A', a) > 0], ['Fotografia ou lista de presença', nev >= 1], ['Relato preenchido', !!a.r?.desc]];
+  if (g === 'B') return [['Link ou ficheiro da peça', links(a).length + nev >= 1], ['Audiência ou alcance', reach('B', a) > 0], ['Relato preenchido', !!a.r?.desc]];
+  return [['Link da publicação', links(a).length >= 1], ['Captura de métricas', nev >= 1], ['Relato preenchido', !!a.r?.desc]];
 }
 const complete = (g, a) => reqs(g, a).every(x => x[1]);
 function reach(g, a) { const r = a.r || {}; if (g === 'A') return num(r.m) + num(r.h) + num(r.rp) + num(r.ro); if (g === 'B') return num(r.aud) || num(r.views); return num(r.views); }
@@ -365,12 +367,10 @@ function repDlg(id) {
    <label for="q-colab">${g === 'A' ? 'Influenciadores ou jornalistas envolvidos' : 'Acções comunitárias ou eventos apoiados'} <small>(se houver; breve descrição da colaboração)</small></label><input id="q-colab" value="${esc(r.colab)}" maxlength="500">
    <label for="q-lic">Desafios e lições aprendidas</label><textarea id="q-lic" style="min-height:70px">${esc(r.lic)}</textarea>
    <label for="q-links">Links <small>(publicações, gravações, artigos — um por linha)</small></label><textarea id="q-links" style="min-height:70px" placeholder="https://…">${esc(r.links)}</textarea>
-   <label class="chk"><input type="checkbox" id="q-cons"${r.cons ? ' checked' : ''}>Fotografias, gravações e testemunhos com consentimento informado, sem identificar sobreviventes nem crianças em situações sensíveis.</label>
    ${g === 'A' ? '' : `<label class="chk"><input type="checkbox" id="q-valp"${r.valp ? ' checked' : ''}>O guião ou conteúdo com mensagens da campanha foi validado pela ONU Mulheres antes da divulgação.</label>`}
    <fieldset><legend>Evidências</legend>
     <ul class="req" id="q-req"></ul>
-    <div class="g2"><div><label for="q-k">Tipo de evidência</label><select id="q-k">${opts(Object.entries(EVK), g === 'A' ? 'lista' : g === 'B' ? 'media' : 'captura')}</select></div>
-    <div><label for="q-f">Ficheiros <small>(fotos, PDF, vídeo ou áudio)</small></label><input type="file" id="q-f" multiple accept="image/*,application/pdf,video/*,audio/*"></div></div>
+    <div><label for="q-f">Ficheiros <small>(fotos, PDF, vídeo ou áudio)</small></label><input type="file" id="q-f" multiple accept="image/*,application/pdf,video/*,audio/*"></div>
     <div class="row" style="margin-top:10px"><button type="button" class="btn" id="q-up">Carregar evidências</button><span id="q-prog" style="color:var(--mute)"></span></div>
     <div class="evs" id="q-evs"></div>
    </fieldset>
@@ -381,7 +381,7 @@ function repDlg(id) {
     for (const k of ['m', 'h', 'rp', 'ro', 'enc', 'mat', 'aud', 'conv', 'views', 'alc', 'int', 'part']) if ($('#q-' + k)) r[k] = num($('#q-' + k).value);
     for (const k of ['meio', 'emi']) if ($('#q-' + k)) r[k] = $('#q-' + k).value.trim();
     r.desc = $('#q-desc').value.trim(); r.qst = $('#q-qst').value.trim(); r.lic = $('#q-lic').value.trim(); r.links = $('#q-links').value.trim();
-    r.colab = $('#q-colab').value.trim(); r.cons = $('#q-cons').checked; if ($('#q-valp')) r.valp = $('#q-valp').checked;
+    r.colab = $('#q-colab').value.trim(); if ($('#q-valp')) r.valp = $('#q-valp').checked;
   };
   const commit = msg => { read(); a.reportado = new Date().toISOString(); return saveAct(JSON.parse(JSON.stringify(a)), msg); };
   const drawEv = () => {
@@ -404,7 +404,7 @@ function repDlg(id) {
   $('#q-x').onclick = closeDlg;
   $('#q-up').onclick = async () => {
     const files = [...$('#q-f').files]; if (!files.length) return toast('Escolha primeiro os ficheiros.', true);
-    const k = $('#q-k').value, btn = $('#q-up'); btn.disabled = true; let ok = 0;
+    const btn = $('#q-up'); btn.disabled = true; let ok = 0;
     for (const [i, f0] of files.entries()) {
       $('#q-prog').textContent = `A carregar ${i + 1} de ${files.length}…`;
       try {
@@ -412,7 +412,7 @@ function repDlg(id) {
         if (f.size > 30 * 1024 * 1024) { toast(`“${f0.name}” tem mais de 30 MB. Para vídeos longos, partilhe o link (YouTube, Facebook, Drive) no relato.`, true); continue; }
         const tipo = f.type || tipoPorNome(f0.name);
         const url = await enviarFicheiro(f, tipo, f0.name, pc => { $('#q-prog').textContent = `A carregar ${i + 1} de ${files.length}… ${pc}%`; });
-        const item = { url, k, type: tipo, nome: f0.name.slice(0, 120), em: new Date().toISOString() };
+        const item = { url, k: /^image\//.test(tipo) ? 'foto' : 'media', type: tipo, nome: f0.name.slice(0, 120), em: new Date().toISOString() };
         const tb = await miniatura(f).catch(() => null);
         if (tb) item.th = await enviarFicheiro(tb, 'image/jpeg', 'miniatura.jpg').catch(() => undefined);
         if (!item.th) delete item.th;
@@ -968,7 +968,7 @@ function detail(x) {
    <div><b>Resultados:</b> ${rr}</div>
    <div><b>O que foi feito:</b> ${esc(r.desc) || '<i>sem relato</i>'}</div>
    ${r.qst ? `<div><b>Questões do público:</b> ${esc(r.qst)}</div>` : ''}${r.lic ? `<div><b>Lições:</b> ${esc(r.lic)}</div>` : ''}${r.colab ? `<div><b>Colaboração:</b> ${esc(r.colab)}</div>` : ''}
-   ${a.estado === 'Realizada' ? `<div><b>Salvaguarda:</b> <span class="chip ${r.cons ? 'c-ok' : 'c-warn'}">${r.cons ? 'Consentimento confirmado' : 'Consentimento não confirmado'}</span>${g === 'A' ? '' : ` <span class="chip ${r.valp ? 'c-ok' : 'c-plan'}">${r.valp ? 'Conteúdo validado antes da divulgação' : 'Validação prévia não indicada'}</span>`}</div>` : ''}
+   ${a.estado === 'Realizada' ? `${g === 'A' ? '' : `<div><b>Salvaguarda:</b> <span class="chip ${r.valp ? 'c-ok' : 'c-plan'}">${r.valp ? 'Conteúdo validado antes da divulgação' : 'Validação prévia não indicada'}</span></div>`}` : ''}
    ${ln ? `<div><b>Links:</b><br>${ln}</div>` : ''}
    <div><b>Requisitos:</b> ${reqs(g, a).map(([l, o]) => `<span class="chip ${o ? 'c-ok' : 'c-warn'}">${esc(l)}</span>`).join(' ')}</div>
    ${ev ? `<div class="evs">${ev}</div>` : '<div style="color:var(--mute)">Sem ficheiros carregados.</div>'}
