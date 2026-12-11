@@ -426,7 +426,7 @@ function repDlg(id) {
 }
 
 // Envia um ficheiro para a base de dados, em partes de 2,5 MB. Devolve a referência "db:<id>".
-const tipoPorNome = n => ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif', pdf: 'application/pdf', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mp3: 'audio/mpeg', m4a: 'audio/mp4', ogg: 'audio/ogg', wav: 'audio/wav', aac: 'audio/aac' })[String(n).split('.').pop().toLowerCase()] || '';
+const tipoPorNome = n => ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif', pdf: 'application/pdf', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mp3: 'audio/mpeg', m4a: 'audio/mp4', '3gp': 'video/3gpp', mkv: 'video/x-matroska', avi: 'video/x-msvideo', opus: 'audio/ogg', amr: 'audio/amr', gif: 'image/gif', jfif: 'image/jpeg', ogg: 'audio/ogg', wav: 'audio/wav', aac: 'audio/aac' })[String(n).split('.').pop().toLowerCase()] || '';
 async function enviarFicheiro(f, tipo, nome, prog) {
   const ini = await api('/api/ficheiro', { method: 'POST', body: { tipo, nome, tam: f.size } });
   for (let n = 0; n < ini.partes; n++) {

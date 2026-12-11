@@ -3,7 +3,7 @@ export const MARKUP = `
 <header class="band"><div class="wrap">
   <div class="brand"><span class="logo"><img id="logo" src="/logo-onu-mulheres.png" alt="ONU Mulheres — Para todas as mulheres e raparigas"></span><span class="camp">16 Dias de Activismo 2026</span><span class="sp"></span><div class="lang" role="group" aria-label="Idioma"><button type="button" data-lang="pt" aria-pressed="true" title="Português">PT</button><button type="button" data-lang="en" aria-pressed="false" title="English (UK)">EN</button></div><button type="button" id="b-adm" class="team-btn hide" aria-controls="f-adm" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Z"/></svg>Painel da equipa ONU Mulheres</button></div>
   <h1>Planificação e Reporte</h1>
-  <p class="sub">Planifique cada actividade, relate o que aconteceu e carregue as evidências. 25 de Novembro a 10 de Dezembro de 2026 · Plano até 27 de Novembro · Relatos e evidências até 12 de Dezembro · ONU Mulheres Moçambique.</p>
+  <p class="sub">Planifique cada actividade, relate o que aconteceu e carregue as evidências. 25 de Novembro a 10 de Dezembro de 2026 · ONU Mulheres Moçambique.</p>
   <div class="tabs" role="tablist">
     <button role="tab" id="tab-mine" aria-selected="true">As minhas actividades</button>
     <button role="tab" id="tab-admin" aria-selected="false" class="hide">Painel ONU Mulheres</button>
