@@ -15,7 +15,7 @@ const PROV = ['Cidade de Maputo', 'Maputo Província', 'Gaza', 'Inhambane', 'Sof
 const EST = ['Planificada', 'Realizada', 'Adiada', 'Cancelada'];
 const EVK = { lista: 'Lista de presença', foto: 'Fotografia', captura: 'Captura de ecrã (métricas)', media: 'Áudio / vídeo / PDF da peça', outro: 'Outro documento' };
 const VAL = ['Por validar', 'Validada', 'Pedido de esclarecimento', 'Não aceite'];
-const SIT = ['Planificada', 'Por reportar', 'Realizada · falta relato/evidências', 'Reportada · completa', 'Adiada', 'Cancelada'];
+const SIT = ['Planificada', 'Por reportar', 'Realizada · sem relato', 'Relatada', 'Adiada', 'Cancelada'];
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 const DIAS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 
@@ -57,14 +57,15 @@ function reqs(g, a) {
   if (g === 'B') return [['Link ou ficheiro da peça', links(a).length + nev >= 1], ['Audiência ou alcance', reach('B', a) > 0], ['Relato preenchido', !!a.r?.desc]];
   return [['Link da publicação', links(a).length >= 1], ['Captura de métricas', nev >= 1], ['Relato preenchido', !!a.r?.desc]];
 }
-const complete = (g, a) => reqs(g, a).every(x => x[1]);
+// Qualquer relato (texto, links ou números) ou evidência carregada conta como relatado.
+const complete = (g, a) => !!((a.ev || []).length || ['desc', 'qst', 'lic', 'links', 'meio'].some(k => a.r?.[k]) || ['m', 'h', 'rp', 'ro', 'enc', 'mat', 'aud', 'conv', 'views', 'alc', 'int', 'part'].some(k => num(a.r?.[k]) > 0));
 function reach(g, a) { const r = a.r || {}; if (g === 'A') return num(r.m) + num(r.h) + num(r.rp) + num(r.ro); if (g === 'B') return num(r.aud) || num(r.views); return num(r.views); }
 const today = () => new Date().toISOString().slice(0, 10);
 function situ(g, a) {
   const e = a.estado || 'Planificada';
   if (e === 'Cancelada') return ['Cancelada', 'c-bad'];
   if (e === 'Adiada') return ['Adiada', 'c-warn'];
-  if (e === 'Realizada') return complete(g, a) ? ['Reportada · completa', 'c-ok'] : ['Realizada · falta relato/evidências', 'c-warn'];
+  if (e === 'Realizada') return complete(g, a) ? ['Relatada', 'c-ok'] : ['Realizada · sem relato', 'c-warn'];
   if (a.data && a.data < today()) return ['Por reportar', 'c-warn'];
   return ['Planificada', 'c-plan'];
 }
@@ -227,7 +228,7 @@ function render() {
   const todas = [...acts, ...outras];
   const done = acts.filter(a => a.estado === 'Realizada'), comp = done.filter(a => complete(g, a)), pend = acts.filter(a => situ(g, a)[0] === 'Por reportar');
   const rl = g === 'A' ? 'Pessoas alcançadas' : g === 'B' ? 'Audiência estimada' : 'Visualizações';
-  $('#me-stats').innerHTML = [[todas.length, 'Planificadas'], [todas.filter(a => a.estado === 'Realizada').length, 'Realizadas'], [comp.length, 'Com evidências completas'], [pend.length, 'Por reportar'], [fmt(done.reduce((s, a) => s + reach(g, a), 0)), rl]]
+  $('#me-stats').innerHTML = [[todas.length, 'Planificadas'], [todas.filter(a => a.estado === 'Realizada').length, 'Realizadas'], [comp.length, 'Relatadas'], [pend.length, 'Por reportar'], [fmt(done.reduce((s, a) => s + reach(g, a), 0)), rl]]
     .map(([n, l]) => `<div class="stat"><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join('');
   if (!todas.length) { $('#me-list').innerHTML = `<div class="empty"><h3>Ainda não planificou nenhuma actividade</h3><p>Carregue em “+ Nova actividade” e indique o quê, onde e quando. Também pode registar actividades que já realizou, mesmo de dias anteriores.</p></div>`; return; }
   let last = '', h = '';
@@ -526,7 +527,7 @@ function renderVols(ppl, f) {
   if (!L.length) h += `<tr><td colspan="9" style="color:var(--mute);padding:24px 8px">${ppl.length ? 'Nenhum voluntário corresponde aos filtros.' : 'Ainda ninguém se registou.'}</td></tr>`;
   for (const { p, s } of L) {
     const w = k => (s.n ? Math.max(0, k) / s.n * 100 : 0).toFixed(1);
-    const tip = `${s.comp} completas · ${s.todo} pendentes · ${Math.max(0, s.n - s.comp - s.todo)} por realizar`;
+    const tip = `${s.comp} relatadas · ${s.todo} por relatar · ${Math.max(0, s.n - s.comp - s.todo)} por realizar`;
     h += `<tr class="vx" data-v="${esc(p.uid)}" tabindex="0" title="Ver as actividades de ${esc(p.profile.nome)}"><td><b>${esc(p.profile.nome)}</b> ${agChip(p.profile)}<br><small style="color:var(--mute)">${esc([G[p.profile.grupo]?.n, p.profile.org].filter(Boolean).join(' · '))}</small>`
       + (s.n ? `<div class="vbar" title="${esc(tip)}"><i class="v-ok" style="width:${w(s.comp)}%"></i><i class="v-warn" style="width:${w(s.todo)}%"></i><i class="v-plan" style="width:${w(s.n - s.comp - s.todo)}%"></i></div>` : '')
       + `</td><td>${esc([p.profile.dist, p.profile.prov].filter(Boolean).join(', '))}</td><td>${contactos(p.profile)}</td><td class="num">${s.n}</td><td class="num">${s.done}</td><td class="num">${s.comp}</td>`
@@ -540,7 +541,7 @@ function volHead(p) {
   return `<div class="vhead card">
    <div class="nav"><button class="back" id="v-back">← Todos os voluntários</button><span class="sp"></span><button class="btn sm" data-fotos="${esc(p.uid)}">Fotografias</button><button class="btn sm" data-pin="${esc(p.uid)}" data-nome="${esc(p.profile.nome)}">Repor PIN</button></div>
    <div><h2>${esc(p.profile.nome)} ${agChip(p.profile)}</h2><div class="ag-set"><label for="ag-${esc(p.uid)}">Agência responsável</label><select id="ag-${esc(p.uid)}" data-agsel="${esc(p.uid)}">${opts(AGENCIAS, p.profile.ag, 'Sem agência indicada')}</select></div><div class="meta">${esc([G[g]?.n, p.profile.org, p.profile.dist, p.profile.prov].filter(Boolean).join(' · '))}</div><div class="meta">${contactos(p.profile).replace(/<br>/g, ' · ')}</div></div>
-   <div class="stats">${[[s.n, 'Planificadas'], [s.done, 'Realizadas'], [s.comp, 'Com evidências completas'], [s.todo, 'Pendentes (por reportar ou sem evidências)'], [s.val, 'Por validar'], [fmt(s.reach), rl]].map(([n, l]) => `<div class="stat"><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join('')}</div>
+   <div class="stats">${[[s.n, 'Planificadas'], [s.done, 'Realizadas'], [s.comp, 'Relatadas'], [s.todo, 'Por relatar'], [s.val, 'Por validar'], [fmt(s.reach), rl]].map(([n, l]) => `<div class="stat"><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join('')}</div>
   </div>`;
 }
 function abrirVol(uid) {
@@ -646,7 +647,7 @@ function renderCal(f) {
        <ul>${c.ppl.map(p => `<li><span>${esc(p.profile.nome)} <small>(${esc(G[p.profile.grupo]?.n || '')})</small></span> <span class="cc2">Tel. ${esc(telFmt(p.profile.cont))}${waNum(p.profile).length >= 9 ? ` · <a class="wa" href="https://wa.me/${esc(waNum(p.profile))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</span></li>`).join('')}</ul>
        <button class="btn sm" data-copia="${esc(c.ppl.map(p => `${p.profile.nome} (${G[p.profile.grupo]?.n || ''}) – ${telFmt(p.profile.cont)}`).join('\n'))}" data-cprov="${esc(c.prov)}">Copiar contactos do grupo</button></div>`).join('')}</div>`;
     h += L.length ? `<ul class="cal-list">${L.map(x => { const e = calEst(x.a), r = x.a.r || {}; return `<li class="st-${e.k} ${GCOR[x.g] || ''}" id="cl-${esc(x.a.id)}"><div class="hr">${esc(x.a.ini || '--:--')}<small>${esc(x.a.fim ? 'até ' + x.a.fim : '')}</small></div><div>
-       <b>${esc(x.a.titulo || x.a.tipo)}</b> <span class="cs ${e.k}">${e.i} ${e.l}</span>${x.a.estado === 'Realizada' && !complete(x.g, x.a) ? ' <span class="cs late">falta relato/evidências</span>' : ''}${chipGrupo(x.a)}
+       <b>${esc(x.a.titulo || x.a.tipo)}</b> <span class="cs ${e.k}">${e.i} ${e.l}</span>${x.a.estado === 'Realizada' && !complete(x.g, x.a) ? ' <span class="cs late">sem relato</span>' : ''}${chipGrupo(x.a)}
        <div class="m">${esc(x.a.tipo)} · ${esc([x.a.local, x.a.dist, x.a.prov].filter(Boolean).join(', '))}</div>
        <div class="m"><b>${esc(x.p.profile.nome)}</b> · ${esc(G[x.g]?.n || '')} · Tel. ${esc(telFmt(x.p.profile.cont))}${waNum(x.p.profile).length >= 9 ? ` · <a class="wa" href="https://wa.me/${esc(waNum(x.p.profile))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div>
        ${x.a.emgrupo && x.a.membros?.length ? `<div class="m">Em grupo com: ${esc(membrosTxt(x.a))}</div>` : ''}
@@ -1049,7 +1050,7 @@ function renderAdmin() {
   const R = rows(), ppl = all;
   const done = R.filter(x => x.a.estado === 'Realizada'), comp = done.filter(x => complete(x.g, x.a));
   const sum = f => done.reduce((s, x) => s + f(x), 0);
-  $('#a-stats').innerHTML = [[ppl.length, 'Participantes registados'], [R.length, 'Actividades planificadas'], [done.length, 'Realizadas'], [done.length ? Math.round(comp.length / done.length * 100) + '%' : '–', 'Realizadas com evidências completas'],
+  $('#a-stats').innerHTML = [[ppl.length, 'Participantes registados'], [R.length, 'Actividades planificadas'], [done.length, 'Realizadas'], [done.length ? Math.round(comp.length / done.length * 100) + '%' : '–', 'Realizadas e relatadas'],
     [fmt(sum(x => x.g === 'A' ? reach('A', x.a) : 0)), 'Pessoas alcançadas presencialmente'], [fmt(sum(x => x.g === 'B' ? reach('B', x.a) : 0)), 'Audiência rádio / TV'], [fmt(sum(x => x.g === 'C' ? reach('C', x.a) : 0)), 'Visualizações digitais'], [fmt(sum(x => num(x.a.r?.enc))), 'Casos encaminhados']]
     .map(([n, l]) => `<div class="stat"><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join('');
   const bp = {}, bt = {}; for (const x of R) { bp[x.a.prov || '—'] = (bp[x.a.prov || '—'] || 0) + 1; bt[x.a.tipo || '—'] = (bt[x.a.tipo || '—'] || 0) + 1; }
@@ -1247,7 +1248,7 @@ async function gerarPDF(tipo, itens, ambito) {
     const soma = g => done.filter(x => x.p.grupo === g).reduce((s, x) => s + reach(g, x.a), 0);
     const resumo = tipo === 'plan'
       ? [['Actividades', fmt(usar.length)], ['Realizadas', fmt(done.length)], ['Planificadas', fmt(usar.filter(x => x.a.estado === 'Planificada').length)], ['Adiadas / canceladas', fmt(usar.filter(x => ['Adiada', 'Cancelada'].includes(x.a.estado)).length)]]
-      : [['Actividades realizadas', fmt(done.length)], ['Pessoas alcançadas (presencial)', fmt(soma('A'))], ['Audiência rádio / TV', fmt(soma('B'))], ['Visualizações digitais', fmt(soma('C'))], ['Pedidos de ajuda encaminhados', fmt(done.reduce((s, x) => s + num(x.a.r?.enc), 0))], ['Com evidências completas', fmt(done.filter(x => complete(x.p.grupo, x.a)).length)]];
+      : [['Actividades realizadas', fmt(done.length)], ['Pessoas alcançadas (presencial)', fmt(soma('A'))], ['Audiência rádio / TV', fmt(soma('B'))], ['Visualizações digitais', fmt(soma('C'))], ['Pedidos de ajuda encaminhados', fmt(done.reduce((s, x) => s + num(x.a.r?.enc), 0))], ['Relatadas', fmt(done.filter(x => complete(x.p.grupo, x.a)).length)]];
     const bw = (W - 2 * M - (resumo.length - 1) * 3) / resumo.length;
     resumo.forEach(([l, v], i) => {
       const x = M + i * (bw + 3);
