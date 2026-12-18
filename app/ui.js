@@ -382,6 +382,9 @@ function repDlg(id) {
     for (const k of ['meio', 'emi']) if ($('#q-' + k)) r[k] = $('#q-' + k).value.trim();
     r.desc = $('#q-desc').value.trim(); r.qst = $('#q-qst').value.trim(); r.lic = $('#q-lic').value.trim(); r.links = $('#q-links').value.trim();
     r.colab = $('#q-colab').value.trim(); if ($('#q-valp')) r.valp = $('#q-valp').checked;
+    // Relatar ou carregar evidências marca a actividade como realizada (excepto se foi cancelada).
+    const relatou = a.ev.length || ['desc', 'qst', 'lic', 'links', 'meio'].some(k => r[k]) || ['m', 'h', 'rp', 'ro', 'enc', 'mat', 'aud', 'conv', 'views', 'alc', 'int', 'part'].some(k => r[k] > 0);
+    if (relatou && ['Planificada', 'Adiada'].includes(a.estado)) { a.estado = 'Realizada'; $('#q-est').value = 'Realizada'; }
   };
   const commit = msg => { read(); a.reportado = new Date().toISOString(); return saveAct(JSON.parse(JSON.stringify(a)), msg); };
   const drawEv = () => {
